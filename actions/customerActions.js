@@ -80,7 +80,7 @@ export const getAllCustomer = () => {
           JSON.stringify(customers)
         );
       } catch (storageError) {
-        console.log("고객 캐시 저장 실패:", storageError);
+        console.log("고객 캐시 저장 실패:", storageError?.message);
       }
 
       return customers;
@@ -105,7 +105,7 @@ export const loadCustomersFromStorage = () => {
 
       return customers;
     } catch (e) {
-      console.log("고객 캐시 로딩 실패:", e);
+      console.log("고객 캐시 로딩 실패:", e?.message);
       return null;
     }
   };

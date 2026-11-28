@@ -7,6 +7,7 @@ import OnboardingNavigator from "./OnboardingNavigator";
 import { useSelector, useDispatch } from "react-redux";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getToken } from "../utils/tokenStorage";
+import { describeError } from "../utils/describeError";
 import { signInSuccess, signUpSuccess } from "../store/authSlice";
 import { getAllCustomer, loadCustomersFromStorage } from "../actions/customerActions";
 import { fetchTreatmentsThunk } from "../actions/treatmentActions";
@@ -52,7 +53,7 @@ const AppNavigator = () => {
           }
         }
       } catch (e) {
-        console.error("앱 초기화 실패:", e);
+        console.error("앱 초기화 실패:", describeError(e));
       } finally {
         setIsBootstrapping(false);
       }
