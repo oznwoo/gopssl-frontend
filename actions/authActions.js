@@ -1,14 +1,10 @@
 import { apiClient, BASE_URL } from "../constants/baseURL";
-import {
-  signUpSuccess,
-  signInSuccess,
-  logout as logoutAction,
-} from "../store/authSlice";
+import { signUpSuccess, signInSuccess } from "../store/authSlice";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { setToken, removeToken } from "../utils/tokenStorage";
-import { getAllCustomer, CUSTOMER_CACHE_KEY } from "./customerActions";
-import { setCustomers } from "../store/customerSlice";
+import { getAllCustomer } from "./customerActions";
 import { store } from "../store/store";
+import { clearLocalSession, handleRefreshFailure } from "../utils/session";
 import axios from "axios";
 import { TERMS_VERSION, PRIVACY_VERSION } from "../constants/legal";
 import { describeError } from "../utils/describeError";
@@ -17,7 +13,10 @@ import { describeError } from "../utils/describeError";
 export const refreshToken = () => {
   return async (dispatch) => {
     try {
-      const response = await apiClient.post(`/auth/refresh`);
+      // _retry: 갱신 요청이 401을 받아도 응답 인터셉터가 갱신을 한 번 더 시도하지 않게 한다
+      const response = await apiClient.post(`/auth/refresh`, null, {
+        _retry: true,
+      });
       const newToken = response.data.access_token;
 
       // Redux store 업데이트
@@ -34,8 +33,8 @@ export const refreshToken = () => {
       return newToken;
     } catch (error) {
       console.error("토큰 갱신 실패:", describeError(error));
-      // 토큰 갱신 실패 시 로그아웃
-      dispatch(logoutAction());
+      // 401/403이면 기기 저장까지 정리, 그 외에는 화면 로그아웃만
+      await handleRefreshFailure(error, dispatch);
       throw error;
     }
   };
@@ -200,27 +199,7 @@ export const signIn = ({ email, password, rememberMe }) => {
   };
 };
 
-// 기기에 남은 로그인 흔적(토큰·가게 정보·고객 캐시·리포트 날짜)을 지우고 Redux를 로그아웃 상태로 만든다.
-// 로그아웃과 회원 탈퇴가 같이 쓴다. 한 항목 삭제가 실패해도 나머지는 계속 지우고,
-// 화면은 항상 로그인 화면으로 보낸다 (탈퇴한 계정 화면에 갇히지 않도록).
-// @viewedOnboarding은 유지 (재로그인 시 온보딩 재표시 불필요)
-const clearLocalSession = async (dispatch) => {
-  const userId = store.getState().auth.user?.id;
-  const storageKeys = ["user", CUSTOMER_CACHE_KEY];
-  if (userId) storageKeys.push(`@lastReportDate_${userId}`);
-
-  const results = await Promise.allSettled([
-    removeToken(),
-    AsyncStorage.multiRemove(storageKeys),
-  ]);
-  results
-    .filter((r) => r.status === "rejected")
-    .forEach((r) => console.error("로컬 세션 정리 중 오류:", r.reason?.message));
-
-  dispatch(setCustomers([]));
-  dispatch(logoutAction());
-};
-
+// 로그아웃·탈퇴 정리(clearLocalSession)는 utils/session.js에 있다 (토큰 갱신 실패 경로와 공유)
 export const logout = () => {
   return async (dispatch) => {
     await clearLocalSession(dispatch);

@@ -1,7 +1,8 @@
 import axios from "axios";
 import { store } from "../store/store";
-import { signInSuccess, logout } from "../store/authSlice";
+import { signInSuccess } from "../store/authSlice";
 import { setToken } from "../utils/tokenStorage";
+import { handleRefreshFailure } from "../utils/session";
 
 export const BASE_URL = process.env.EXPO_PUBLIC_BASE_URL;
 
@@ -41,8 +42,8 @@ const refreshToken = async () => {
     return newToken;
   } catch (error) {
     console.log("토큰 갱신 실패:", error.response?.status);
-    // 토큰 갱신 실패 시 로그아웃
-    store.dispatch(logout());
+    // 401/403이면 기기 저장까지 정리, 그 외에는 화면 로그아웃만
+    await handleRefreshFailure(error, store.dispatch);
     throw error;
   }
 };
