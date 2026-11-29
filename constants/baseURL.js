@@ -14,8 +14,11 @@ import {
 
 export const BASE_URL = process.env.EXPO_PUBLIC_BASE_URL;
 
-// 갱신 요청이 응답 없이 오래 걸리면 네트워크 오류로 본다
-const REFRESH_TIMEOUT_MS = 15000;
+// 갱신 요청이 응답 없이 오래 걸리면 네트워크 오류로 본다.
+// 넉넉하게 잡는다: 서버는 회전을 끝냈는데 앱이 먼저 포기하면 이미 쓴 리프레시 토큰만 남고,
+// 다음 갱신에서 재사용으로 판정돼 로그인이 끊긴다 (서버가 잠들었다 깨어나는 첫 요청이 느릴 수 있음).
+// 응답 유실 자체는 앱만으로 복구할 수 없어 서버 쪽 유예 시간이 필요하다 (후속 제안)
+const REFRESH_TIMEOUT_MS = 30000;
 
 // JWT 토큰을 자동으로 포함하는 axios 인스턴스
 export const apiClient = axios.create({
