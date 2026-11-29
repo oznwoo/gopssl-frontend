@@ -12,9 +12,19 @@ import {
 // constants/baseURL.js(axios 인스턴스)와 actions/authActions.js가 같이 쓰는 로그아웃 정리.
 // authActions → baseURL 의존이 있어서 baseURL이 authActions를 import하면 순환 참조가 되므로 따로 둔다.
 
-const readUserId = async () => {
-  const reduxUserId = store.getState().auth.user?.id;
-  if (reduxUserId) return reduxUserId;
+// 세션 세대 번호. 로그인으로 세션이 시작되거나 로그아웃으로 끝날 때마다 바뀐다.
+// 토큰 갱신은 요청할 때 번호를 기억해 두고, 응답이 왔을 때 번호가 달라졌으면 결과(성공·실패)를 버린다.
+// → 지난 세션의 늦은 갱신 성공이 로그아웃을 되돌리거나, 늦은 갱신 실패가 새 세션을 지우지 않게 한다.
+let sessionEpoch = 0;
+
+export const getSessionEpoch = () => sessionEpoch;
+export const isCurrentSession = (epoch) => epoch === sessionEpoch;
+// 로그인 직전(새 세션 시작)과 로그아웃 시작(세션 끝)에 부른다
+export const startNewSessionEpoch = () => {
+  sessionEpoch += 1;
+};
+
+const readStoredUserId = async () => {
   try {
     return JSON.parse(await AsyncStorage.getItem(USER_KEY))?.id ?? null;
   } catch (e) {
@@ -29,13 +39,16 @@ const readUserId = async () => {
 //   token이 비었음을 보고 캐시를 다시 쓰지 않게 한다
 // - @viewedOnboarding, @homeTourDone_<id>는 개인정보가 아니라 유지
 export const clearLocalSession = async (dispatch = store.dispatch) => {
-  // user 키를 지우기 전에 리포트 날짜 키에 쓸 ID를 읽어 둔다
-  const userId = await readUserId();
-  const storageKeys = [USER_KEY, CUSTOMER_CACHE_KEY];
-  if (userId) storageKeys.push(lastReportDateKey(userId));
-
+  // 진행 중인 토큰 갱신의 결과를 무효로 만든다 (아래 logout까지 await 없이 한 번에 실행)
+  startNewSessionEpoch();
+  const reduxUserId = store.getState().auth.user?.id;
   dispatch(setCustomers([]));
   dispatch(logout());
+
+  // user 키를 지우기 전에 리포트 날짜 키에 쓸 ID를 읽어 둔다 (Redux에 없으면 저장된 user에서)
+  const userId = reduxUserId ?? (await readStoredUserId());
+  const storageKeys = [USER_KEY, CUSTOMER_CACHE_KEY];
+  if (userId) storageKeys.push(lastReportDateKey(userId));
 
   const results = await Promise.allSettled([
     removeToken(),
@@ -52,13 +65,24 @@ export const isAuthRejection = (error) => {
   return status === 401 || status === 403;
 };
 
-// 토큰 갱신 실패 처리.
-// 401/403: 직접 로그아웃과 같은 수준으로 기기 저장까지 정리한다.
-// 그 외(네트워크 오류·5xx·저장 실패): 화면만 로그아웃하고 기기 저장은 남겨 재시작하면 복구되게 한다.
-export const handleRefreshFailure = async (error, dispatch = store.dispatch) => {
+// 토큰 갱신 실패 처리. epoch는 갱신을 요청할 때 getSessionEpoch()로 받아 둔 값.
+// - 그사이 로그아웃·재로그인으로 세션이 바뀌었으면 아무것도 하지 않는다 (지난 세션의 실패)
+// - 401/403: 직접 로그아웃과 같은 수준으로 기기 저장까지 정리한다
+// - 그 외(네트워크 오류·5xx·저장 실패): 화면만 로그아웃하고 기기 저장은 남겨 재시작하면 복구되게 한다
+export const handleRefreshFailure = async (
+  error,
+  epoch,
+  dispatch = store.dispatch
+) => {
+  if (!isCurrentSession(epoch)) return;
   if (isAuthRejection(error)) {
     await clearLocalSession(dispatch);
   } else {
+    startNewSessionEpoch();
     dispatch(logout());
   }
 };
+
+// 세션이 바뀌어 버린 갱신 결과. 원래 요청은 이 에러로 실패한다 (응답 없음 → 401/403 아님)
+export const staleSessionError = () =>
+  new Error("세션이 바뀌어 토큰 갱신 결과를 버림");

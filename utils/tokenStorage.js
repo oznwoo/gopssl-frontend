@@ -55,18 +55,29 @@ export const getToken = async () => {
   return legacyToken;
 };
 
-export const setToken = async (token) => {
-  await SecureStore.setItemAsync(TOKEN_KEY, token);
-  // 새 토큰이 안전하게 저장됐으니 남아 있을 수 있는 평문 사본 정리
-  await removeLegacyToken();
+// 토큰 저장·삭제를 부른 순서대로 하나씩 실행한다.
+// 갱신이 시작한 저장이 로그아웃의 삭제보다 늦게 끝나 토큰이 되살아나지 않게 한다.
+let tokenWriteQueue = Promise.resolve();
+const serializeTokenWrite = (fn) => {
+  const run = tokenWriteQueue.then(fn);
+  tokenWriteQueue = run.catch(() => {});
+  return run;
 };
 
-export const removeToken = async () => {
-  try {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
-  } finally {
-    // 평문 사본이 남아 있으면 다음 getToken에서 마이그레이션되어 다시 로그인되므로 함께 삭제.
-    // SecureStore 삭제가 실패해도 시도한다 (실패는 그대로 호출한 쪽에 전달)
+export const setToken = (token) =>
+  serializeTokenWrite(async () => {
+    await SecureStore.setItemAsync(TOKEN_KEY, token);
+    // 새 토큰이 안전하게 저장됐으니 남아 있을 수 있는 평문 사본 정리
     await removeLegacyToken();
-  }
-};
+  });
+
+export const removeToken = () =>
+  serializeTokenWrite(async () => {
+    try {
+      await SecureStore.deleteItemAsync(TOKEN_KEY);
+    } finally {
+      // 평문 사본이 남아 있으면 다음 getToken에서 마이그레이션되어 다시 로그인되므로 함께 삭제.
+      // SecureStore 삭제가 실패해도 시도한다 (실패는 그대로 호출한 쪽에 전달)
+      await removeLegacyToken();
+    }
+  });

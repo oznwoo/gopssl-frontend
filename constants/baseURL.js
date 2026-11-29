@@ -2,7 +2,12 @@ import axios from "axios";
 import { store } from "../store/store";
 import { signInSuccess } from "../store/authSlice";
 import { setToken } from "../utils/tokenStorage";
-import { handleRefreshFailure } from "../utils/session";
+import {
+  getSessionEpoch,
+  isCurrentSession,
+  handleRefreshFailure,
+  staleSessionError,
+} from "../utils/session";
 
 export const BASE_URL = process.env.EXPO_PUBLIC_BASE_URL;
 
@@ -16,6 +21,8 @@ export const apiClient = axios.create({
 
 // 토큰 갱신 함수
 const refreshToken = async () => {
+  // 응답을 기다리는 사이 로그아웃·재로그인했는지 알아보려고 요청 당시 세션 번호를 기억한다
+  const epoch = getSessionEpoch();
   try {
     const currentToken = store.getState().auth.token;
 
@@ -27,6 +34,9 @@ const refreshToken = async () => {
     });
 
     const newToken = response.data.access_token;
+
+    // 지난 세션의 갱신 성공은 버린다 (로그아웃을 되돌리거나 새 계정 토큰을 덮어쓰지 않게)
+    if (!isCurrentSession(epoch)) throw staleSessionError();
 
     // Redux store 업데이트
     store.dispatch(
@@ -42,8 +52,8 @@ const refreshToken = async () => {
     return newToken;
   } catch (error) {
     console.log("토큰 갱신 실패:", error.response?.status);
-    // 401/403이면 기기 저장까지 정리, 그 외에는 화면 로그아웃만
-    await handleRefreshFailure(error, store.dispatch);
+    // 401/403이면 기기 저장까지 정리, 그 외에는 화면 로그아웃만 (지난 세션이면 무시)
+    await handleRefreshFailure(error, epoch, store.dispatch);
     throw error;
   }
 };
