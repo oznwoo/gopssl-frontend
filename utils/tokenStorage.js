@@ -62,7 +62,11 @@ export const setToken = async (token) => {
 };
 
 export const removeToken = async () => {
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
-  // 평문 사본이 남아 있으면 다음 getToken에서 마이그레이션되어 다시 로그인되므로 함께 삭제
-  await removeLegacyToken();
+  try {
+    await SecureStore.deleteItemAsync(TOKEN_KEY);
+  } finally {
+    // 평문 사본이 남아 있으면 다음 getToken에서 마이그레이션되어 다시 로그인되므로 함께 삭제.
+    // SecureStore 삭제가 실패해도 시도한다 (실패는 그대로 호출한 쪽에 전달)
+    await removeLegacyToken();
+  }
 };
