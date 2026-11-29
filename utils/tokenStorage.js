@@ -78,12 +78,14 @@ export const saveTokens = ({ accessToken, refreshToken, persist }) =>
     if (persist !== undefined) persistSession = persist;
     memoryRefreshToken = refreshToken ?? null;
     if (persistSession) {
-      await SecureStore.setItemAsync(TOKEN_KEY, accessToken);
+      // 리프레시 토큰을 먼저 저장한다. 두 저장 사이에 앱이 꺼져도 "옛 액세스 + 새 리프레시"가 남아
+      // 다음 갱신으로 복구된다. (반대 순서면 이미 회전된 옛 리프레시가 남아 재사용 판정 → 로그인 끊김)
       if (refreshToken) {
         await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
       } else {
         await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
       }
+      await SecureStore.setItemAsync(TOKEN_KEY, accessToken);
     } else {
       await SecureStore.deleteItemAsync(TOKEN_KEY);
       await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
@@ -93,17 +95,14 @@ export const saveTokens = ({ accessToken, refreshToken, persist }) =>
   });
 
 // 현재 리프레시 토큰. 저장 순서 큐를 거쳐 읽으므로 진행 중인 저장·삭제가 끝난 뒤의 값이다.
-// 없으면 null (이 버전 이전에 로그인했거나 로그아웃됨)
+// 없으면 null (이 버전 이전에 로그인했거나 로그아웃됨).
+// SecureStore 읽기 실패는 null이 아니라 에러로 던진다: "토큰 없음"(= 거절 → 기기 정리)으로 착각하지 않고
+// 네트워크 오류처럼 키를 남겨 다음에 다시 시도하게 한다
 export const getRefreshToken = () =>
   serializeTokenWrite(async () => {
     if (memoryRefreshToken) return memoryRefreshToken;
     if (!persistSession) return null;
-    try {
-      memoryRefreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
-    } catch (e) {
-      console.log("리프레시 토큰 읽기 실패:", e?.message);
-      return null;
-    }
+    memoryRefreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
     return memoryRefreshToken;
   });
 
