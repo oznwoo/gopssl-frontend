@@ -24,13 +24,17 @@ export const startNewSessionEpoch = () => {
   sessionEpoch += 1;
 };
 
-const readStoredUserId = async () => {
+const parseUserId = (json) => {
   try {
-    return JSON.parse(await AsyncStorage.getItem(USER_KEY))?.id ?? null;
+    return JSON.parse(json)?.id ?? null;
   } catch (e) {
     return null;
   }
 };
+
+// 실패해도 나머지 정리를 계속하도록 에러를 로그로만 남긴다
+const logFailure = (promise) =>
+  promise.catch((e) => console.error("로컬 세션 정리 중 오류:", e?.message));
 
 // 기기에 남은 로그인 흔적(토큰·가게 정보·고객 캐시·리포트 날짜)을 지우고 Redux를 로그아웃 상태로 만든다.
 // 로그아웃·회원 탈퇴·토큰 갱신 거절(401/403)이 같이 쓴다. 여러 번 불려도 안전하다(멱등).
@@ -45,18 +49,31 @@ export const clearLocalSession = async (dispatch = store.dispatch) => {
   dispatch(setCustomers([]));
   dispatch(logout());
 
-  // user 키를 지우기 전에 리포트 날짜 키에 쓸 ID를 읽어 둔다 (Redux에 없으면 저장된 user에서)
-  const userId = reduxUserId ?? (await readStoredUserId());
+  // 저장소 작업은 await 없이 이 자리에서 모두 큐에 넣는다. 정리 도중 새 로그인이 끝나도
+  // 그 저장(토큰·user·손님 캐시)이 이 삭제들 뒤에 실행되어 새 세션이 지워지지 않는다.
+  // (토큰은 tokenStorage의 큐, AsyncStorage는 라이브러리가 호출 순서대로 처리)
+  // Redux에 user가 없으면 리포트 날짜 키에 쓸 ID를 저장된 user에서 읽는다 → 삭제보다 먼저 큐에 넣음
+  const storedUserJson = reduxUserId
+    ? null
+    : AsyncStorage.getItem(USER_KEY).catch(() => null);
   const storageKeys = [USER_KEY, CUSTOMER_CACHE_KEY];
-  if (userId) storageKeys.push(lastReportDateKey(userId));
+  if (reduxUserId) storageKeys.push(lastReportDateKey(reduxUserId));
+  const removals = [
+    logFailure(removeToken()),
+    logFailure(AsyncStorage.multiRemove(storageKeys)),
+  ];
 
-  const results = await Promise.allSettled([
-    removeToken(),
-    AsyncStorage.multiRemove(storageKeys),
-  ]);
-  results
-    .filter((r) => r.status === "rejected")
-    .forEach((r) => console.error("로컬 세션 정리 중 오류:", r.reason?.message));
+  if (storedUserJson) {
+    const storedUserId = parseUserId(await storedUserJson);
+    // 지난 계정의 키만 지운다. 그사이 같은 계정으로 다시 로그인했다면 남긴다
+    if (storedUserId && store.getState().auth.user?.id !== storedUserId) {
+      removals.push(
+        logFailure(AsyncStorage.removeItem(lastReportDateKey(storedUserId)))
+      );
+    }
+  }
+
+  await Promise.all(removals);
 };
 
 // 서버가 토큰을 거절한 응답인지 (응답 없는 네트워크 오류·5xx는 false)
