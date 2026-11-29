@@ -49,6 +49,9 @@ const refreshToken = async () => {
     // SecureStore 업데이트
     await setToken(newToken);
 
+    // 저장을 기다리는 사이 로그아웃·재로그인했으면 이 토큰으로 원래 요청을 재시도하지 않는다
+    if (!isCurrentSession(epoch)) throw staleSessionError();
+
     return newToken;
   } catch (error) {
     console.log("토큰 갱신 실패:", error.response?.status);
@@ -61,6 +64,14 @@ const refreshToken = async () => {
 // 요청 인터셉터: 매번 토큰을 가져와서 헤더에 추가
 apiClient.interceptors.request.use(
   (config) => {
+    // 요청을 처음 보낼 때의 세션 번호를 붙여 둔다 (재시도 때도 그대로 유지)
+    if (config._sessionEpoch === undefined) {
+      config._sessionEpoch = getSessionEpoch();
+    } else if (!isCurrentSession(config._sessionEpoch)) {
+      // 지난 세션의 요청을 재시도하면서 새 계정 토큰이 붙지 않게 보내지 않는다
+      return Promise.reject(staleSessionError());
+    }
+
     const state = store.getState();
     const token = state.auth.token;
 
@@ -80,6 +91,15 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+
+    // 지난 세션에서 보낸 요청의 늦은 401은 갱신하지 않는다 (새 세션 토큰으로 갱신·재시도되지 않게)
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !isCurrentSession(originalRequest._sessionEpoch)
+    ) {
+      return Promise.reject(error);
+    }
 
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;

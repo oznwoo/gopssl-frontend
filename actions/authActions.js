@@ -41,6 +41,9 @@ export const refreshToken = () => {
       // SecureStore 업데이트
       await setToken(newToken);
 
+      // 저장을 기다리는 사이 세션이 바뀌었으면 호출한 쪽이 이 토큰을 쓰지 않게 한다
+      if (!isCurrentSession(epoch)) throw staleSessionError();
+
       return newToken;
     } catch (error) {
       console.error("토큰 갱신 실패:", describeError(error));
