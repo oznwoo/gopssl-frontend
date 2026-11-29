@@ -65,10 +65,17 @@ export const getCustomerbyId = (customerId) => {
 };
 
 export const getAllCustomer = () => {
-  return async (dispatch) => {
+  return async (dispatch, getState) => {
+    const requestUserId = getState().auth.user?.id;
     try {
       const response = await apiClient.get("/customers/");
       const customers = response.data;
+
+      // 응답을 기다리는 사이 로그아웃·탈퇴(또는 다른 계정 로그인)했다면
+      // 지워진 손님 캐시를 기기에 다시 쓰지 않는다
+      // (온보딩 중에는 isAuthenticated가 false라서 로그아웃 때 비워지는 token으로 판단)
+      const { token, user } = getState().auth;
+      if (!token || user?.id !== requestUserId) return [];
 
       // Redux 상태 업데이트
       dispatch(setCustomers(customers));
@@ -80,7 +87,7 @@ export const getAllCustomer = () => {
           JSON.stringify(customers)
         );
       } catch (storageError) {
-        console.log("고객 캐시 저장 실패:", storageError);
+        console.log("고객 캐시 저장 실패:", storageError?.message);
       }
 
       return customers;
@@ -105,7 +112,7 @@ export const loadCustomersFromStorage = () => {
 
       return customers;
     } catch (e) {
-      console.log("고객 캐시 로딩 실패:", e);
+      console.log("고객 캐시 로딩 실패:", e?.message);
       return null;
     }
   };

@@ -215,7 +215,7 @@ const clearLocalSession = async (dispatch) => {
   ]);
   results
     .filter((r) => r.status === "rejected")
-    .forEach((r) => console.error("로컬 세션 정리 중 오류:", r.reason));
+    .forEach((r) => console.error("로컬 세션 정리 중 오류:", r.reason?.message));
 
   dispatch(setCustomers([]));
   dispatch(logoutAction());
