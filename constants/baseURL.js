@@ -15,10 +15,20 @@ import {
 export const BASE_URL = process.env.EXPO_PUBLIC_BASE_URL;
 
 // 갱신 요청이 응답 없이 오래 걸리면 네트워크 오류로 본다.
-// 넉넉하게 잡는다: 서버는 회전을 끝냈는데 앱이 먼저 포기하면 이미 쓴 리프레시 토큰만 남고,
-// 다음 갱신에서 재사용으로 판정돼 로그인이 끊긴다 (서버가 잠들었다 깨어나는 첫 요청이 느릴 수 있음).
-// 응답 유실 자체는 앱만으로 복구할 수 없어 서버 쪽 유예 시간이 필요하다 (후속 제안)
+// 넉넉하게 잡는다: 서버가 잠들었다 깨어나는 첫 요청은 느릴 수 있다.
 const REFRESH_TIMEOUT_MS = 30000;
+// 응답 없이 실패하면 같은 리프레시 토큰으로 그 자리에서 한 번 더 보낸다.
+// 서버는 방금 회전한 토큰이 짧은 시간 안에 다시 오면 재시도로 보고 받아 준다.
+// 재시도는 첫 요청이 끝난 뒤(약 30초)에 도착하므로 그 시간 안에 들어온다. 이 값은 앱이 기다리는 시간만 정한다
+const REFRESH_RETRY_TIMEOUT_MS = 20000;
+const REFRESH_ATTEMPT_TIMEOUTS_MS = [REFRESH_TIMEOUT_MS, REFRESH_RETRY_TIMEOUT_MS];
+
+// 서버 응답을 받지 못한 실패인지 (타임아웃·네트워크 오류). 이때만 재시도한다.
+// 응답이 온 실패(401/403·5xx)나 앱 안의 실패(리프레시 토큰 없음·저장소 오류·세션 바뀜)는 재시도하지 않는다
+// 허용 목록: 취소(ERR_CANCELED)나 axios가 새로 추가한 코드에는 재시도하지 않는다
+const NO_RESPONSE_CODES = ["ECONNABORTED", "ETIMEDOUT", "ERR_NETWORK"];
+const isNoResponseError = (error) =>
+  axios.isAxiosError(error) && !error.response && NO_RESPONSE_CODES.includes(error.code);
 
 // JWT 토큰을 자동으로 포함하는 axios 인스턴스
 export const apiClient = axios.create({
@@ -30,19 +40,40 @@ export const apiClient = axios.create({
 
 // 리프레시 토큰으로 새 액세스·리프레시 토큰을 받는다.
 // 401 인터셉터가 없는 기본 axios로 보내 갱신 요청이 다시 갱신을 부르지 않게 한다.
+// 같은 리프레시 토큰으로 갱신을 보낸다. 응답 없이 실패하면 한 번 더 보낸다.
+// - 재시도는 앞 요청이 axios timeout으로 중단(완전히 끝남)된 뒤에만 보낸다. 동시에 두 요청을 띄우지 않는다
+// - 마지막 시도의 성공 응답만 돌려준다. 서버는 재시도를 받으면 첫 시도에서 발급한 토큰을 폐기하므로,
+//   지난 시도의 결과가 늦게 와도 쓰면 안 된다 (다음 갱신에서 재사용으로 판정돼 로그인이 끊김)
+const postRefresh = async (refreshToken, epoch) => {
+  let attempt = 0;
+  for (const timeout of REFRESH_ATTEMPT_TIMEOUTS_MS) {
+    const thisAttempt = ++attempt;
+    // 재시도 전에 로그아웃·재로그인했으면 보내지 않는다
+    if (!isCurrentSession(epoch)) throw staleSessionError();
+    try {
+      const response = await axios.post(
+        `${BASE_URL}/auth/refresh`,
+        { refresh_token: refreshToken },
+        { timeout }
+      );
+      if (thisAttempt !== attempt) throw staleSessionError();
+      return response.data;
+    } catch (error) {
+      const isLast = thisAttempt === REFRESH_ATTEMPT_TIMEOUTS_MS.length;
+      if (isLast || !isNoResponseError(error)) throw error;
+      console.log("토큰 갱신 응답 없음, 한 번 더 시도:", error.code ?? "");
+    }
+  }
+};
+
 const requestNewTokens = async (epoch) => {
   try {
     const refreshToken = await getRefreshToken();
     // 이 버전 이전에 로그인한 사용자: 서버에 Bearer만으로 갱신하는 방식이 없으므로 보내지 않는다
     if (!refreshToken) throw noRefreshTokenError();
 
-    const response = await axios.post(
-      `${BASE_URL}/auth/refresh`,
-      { refresh_token: refreshToken },
-      { timeout: REFRESH_TIMEOUT_MS }
-    );
     const { access_token: accessToken, refresh_token: newRefreshToken } =
-      response.data;
+      await postRefresh(refreshToken, epoch);
 
     // 지난 세션의 갱신 성공은 버린다 (로그아웃을 되돌리거나 새 계정 토큰을 덮어쓰지 않게)
     if (!isCurrentSession(epoch)) throw staleSessionError();
