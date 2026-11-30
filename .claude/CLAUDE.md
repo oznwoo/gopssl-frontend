@@ -1,3 +1,5 @@
+@../AGENTS.md
+
 # Gopssl — 프로젝트 컨텍스트
 
 > AI 어시스턴트를 위한 프로젝트 전체 컨텍스트 파일.
@@ -55,7 +57,6 @@ Gopssl-frontend/
 │   ├── CustomerScreen.js     # 고객 등록/수정/조회
 │   ├── SaleScreen.js         # 매출 등록/수정/조회
 │   ├── ProfileScreen.js      # 프로필 수정
-│   ├── DetailScreen.js       # 앱 상세정보 (v1.0.0)
 │   └── AddressSearchScreen.js # 주소 검색 (카카오 API)
 │
 ├── components/
@@ -106,6 +107,40 @@ Gopssl-frontend/
 └── assets/
     └── fonts/                # BagelFatOne, GamtanRoad, NanumSquare, TJJoyofsinging
 ```
+
+---
+
+## 버전 규칙
+
+> **에이전트는 진우가 명시적으로 지시하기 전까지 versionName(`app.json`의 `version`)을 절대 올리지 않는다.**
+> 빌드·PR 작업에 버전 변경을 끼워 넣지 않는다. 올려야 할 것 같으면 제안만 한다.
+
+### 번호 두 가지
+
+| | versionName | versionCode (iOS: buildNumber) |
+|---|---|---|
+| 위치 | `app.json`의 `expo.version` | EAS 서버 (`appVersionSource: "remote"`) |
+| 의미 | 출시 단위 이름 (사용자에게 보임) | 빌드 단위 번호 |
+| 올리는 사람 | **진우가 지시할 때만** | EAS `autoIncrement`가 빌드마다 자동 +1 |
+| 형식 | 숫자 세 자리 `주.부.수` (iOS가 `-beta` 같은 꼬리표를 거부) | 정수 |
+
+설정 화면 하단에 `앱 버전 1.1.0 (5)` = `versionName (versionCode)`로 표시된다.
+
+### 어느 자리를 올리나 (Semantic Versioning)
+
+| 자리 | 언제 | 예시 |
+|---|---|---|
+| 수 `1.0.0 → 1.0.1` | 버그 수정, 문구·간격 다듬기 (사용자가 새로 배울 것 없음) | 코치마크 위치, 탭 바 여백 |
+| 부 `1.0.x → 1.1.0` | 사용자가 새로 쓸 수 있는 기능 추가. 수는 0으로 | 코치마크 투어, 어제 리포트 |
+| 주 `1.x.x → 2.0.0` | 화면 구조 전면 개편, 강제 업데이트, 데이터 구조 변경 | 리빌드 로드맵 완료 시점 |
+
+여러 종류가 섞이면 가장 큰 쪽 하나만 올린다.
+
+### 내부 테스트와 출시
+
+- 내부 테스트 빌드는 **versionName을 그대로 두고** versionCode만 올라간다: `1.1.0 (5)` → `1.1.0 (6)` → …
+- 빌드+내부 테스트 제출: `npm run release:internal` (`dev` 최신 커밋에서)
+- 비공개 테스트·정식 출시로 승격하기 전에 진우가 다음 versionName을 정한다.
 
 ---
 

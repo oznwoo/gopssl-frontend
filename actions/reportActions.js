@@ -2,10 +2,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiClient } from "../constants/baseURL";
 import { store } from "../store/store";
 import { getAllCustomer } from "./customerActions";
+import { lastReportDateKey } from "../constants/storageKeys";
 
 const getLastReportDateKey = () => {
   const userId = store.getState().auth.user?.id;
-  return `@lastReportDate_${userId}`;
+  return lastReportDateKey(userId);
 };
 
 export const fetchDailyReport = () => {

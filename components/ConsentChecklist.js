@@ -21,7 +21,7 @@ const openDocument = async (url) => {
   try {
     await WebBrowser.openBrowserAsync(url);
   } catch (e) {
-    console.error("약관 페이지 열기 실패:", e);
+    console.error("약관 페이지 열기 실패:", e?.message);
   }
 };
 

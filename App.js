@@ -41,7 +41,7 @@ export default function App() {
           tjM: require("./assets/fonts/TJJoyofsingingM_TTF.ttf"),
         });
       } catch (error) {
-        console.log(error);
+        console.log("폰트 로딩 실패:", error?.message);
       } finally {
         setAppIsLoaded(true);
       }
