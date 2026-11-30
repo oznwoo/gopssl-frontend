@@ -7,6 +7,7 @@ import OnboardingNavigator from "./OnboardingNavigator";
 import { useSelector, useDispatch } from "react-redux";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getToken } from "../utils/tokenStorage";
+import { resolveStartupToken } from "../constants/baseURL";
 import { describeError } from "../utils/describeError";
 import { signInSuccess, signUpSuccess } from "../store/authSlice";
 import { getAllCustomer, loadCustomersFromStorage } from "../actions/customerActions";
@@ -30,14 +31,18 @@ const AppNavigator = () => {
   useEffect(() => {
     const bootstrap = async () => {
       try {
-        const [token, userJson, viewedOnboarding] = await Promise.all([
+        const [storedToken, userJson, viewedOnboarding] = await Promise.all([
           getToken(),
           AsyncStorage.getItem("user"),
           AsyncStorage.getItem("@viewedOnboarding"),
         ]);
 
-        if (token && userJson) {
+        if (storedToken && userJson) {
           const user = JSON.parse(userJson);
+          // 저장된 액세스 토큰이 만료됐으면 화면을 열기 전에 리프레시 토큰으로 먼저 갱신한다.
+          // 서버가 거절했거나 리프레시 토큰이 없으면(이전 버전 로그인) 기기가 정리되고 로그인 화면으로 간다
+          const token = await resolveStartupToken(storedToken);
+          if (!token) return;
 
           if (viewedOnboarding || user?.store_name) {
             if (!viewedOnboarding && user?.store_name) {

@@ -1,57 +1,24 @@
-import { apiClient, BASE_URL } from "../constants/baseURL";
+import { apiClient, BASE_URL, refreshSession } from "../constants/baseURL";
 import { signUpSuccess, signInSuccess } from "../store/authSlice";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { setToken, removeToken } from "../utils/tokenStorage";
+import { saveTokens, getRefreshToken } from "../utils/tokenStorage";
 import { getAllCustomer } from "./customerActions";
-import { store } from "../store/store";
 import {
   clearLocalSession,
-  handleRefreshFailure,
+  startNewSessionEpoch,
   getSessionEpoch,
   isCurrentSession,
-  startNewSessionEpoch,
-  staleSessionError,
 } from "../utils/session";
 import axios from "axios";
 import { TERMS_VERSION, PRIVACY_VERSION } from "../constants/legal";
 import { describeError } from "../utils/describeError";
 
-// 토큰 갱신 액션
+// 로그아웃 때 서버 폐기 요청이 화면을 붙잡지 않도록 짧게
+const LOGOUT_TIMEOUT_MS = 5000;
+
+// 토큰 갱신 액션. 401 인터셉터와 같은 갱신 함수를 쓴다 (한 번에 하나만, 실패 처리 포함)
 export const refreshToken = () => {
-  return async (dispatch) => {
-    // 요청 당시 세션 번호 (응답을 기다리는 사이 로그아웃·재로그인했으면 결과를 버린다)
-    const epoch = getSessionEpoch();
-    try {
-      // _retry: 갱신 요청이 401을 받아도 응답 인터셉터가 갱신을 한 번 더 시도하지 않게 한다
-      const response = await apiClient.post(`/auth/refresh`, null, {
-        _retry: true,
-      });
-      const newToken = response.data.access_token;
-
-      if (!isCurrentSession(epoch)) throw staleSessionError();
-
-      // Redux store 업데이트
-      dispatch(
-        signInSuccess({
-          token: newToken,
-          user: store.getState().auth.user,
-        })
-      );
-
-      // SecureStore 업데이트
-      await setToken(newToken);
-
-      // 저장을 기다리는 사이 세션이 바뀌었으면 호출한 쪽이 이 토큰을 쓰지 않게 한다
-      if (!isCurrentSession(epoch)) throw staleSessionError();
-
-      return newToken;
-    } catch (error) {
-      console.error("토큰 갱신 실패:", describeError(error));
-      // 401/403이면 기기 저장까지 정리, 그 외에는 화면 로그아웃만 (지난 세션이면 무시)
-      await handleRefreshFailure(error, epoch, dispatch);
-      throw error;
-    }
-  };
+  return async () => refreshSession();
 };
 
 // 서버(UserCreate) 필드 → 가입 폼 필드
@@ -103,14 +70,15 @@ export const signUp = ({
         agree_over_14: agreeOver14 === true,
       });
 
-      const token = response.data.access_token;
+      const { access_token: token, refresh_token: refreshToken } = response.data;
 
       // 새 세션 시작: 이전 세션에서 진행 중이던 토큰 갱신 결과는 무효
       startNewSessionEpoch();
       // 먼저 토큰을 Redux store에 저장
       dispatch(signUpSuccess({ token, user: null }));
       dispatch(getAllCustomer());
-      await setToken(token);
+      // 가입은 지금처럼 기기에 저장한다 (리프레시 토큰은 SecureStore)
+      await saveTokens({ accessToken: token, refreshToken, persist: true });
 
       // 토큰을 직접 헤더에 포함시켜서 사용자 정보 요청
       const headers = {
@@ -170,7 +138,7 @@ export const signIn = ({ email, password, rememberMe }) => {
         },
       });
 
-      const token = response.data.access_token;
+      const { access_token: token, refresh_token: refreshToken } = response.data;
 
       // 토큰을 직접 헤더에 포함시켜서 사용자 정보 요청
       const userRes = await axios.get(`${BASE_URL}/users/me`, {
@@ -186,11 +154,12 @@ export const signIn = ({ email, password, rememberMe }) => {
       dispatch(signInSuccess({ token, user }));
       dispatch(getAllCustomer());
 
+      // 로그인 유지: 두 토큰을 SecureStore에 저장 / 유지 안 함: 메모리에만 두고 기기의 이전 토큰은 지움
+      // (유지 안 함이어도 앱이 켜져 있는 동안은 리프레시 토큰으로 자동 갱신된다)
+      await saveTokens({ accessToken: token, refreshToken, persist: !!rememberMe });
       if (rememberMe) {
-        await setToken(token);
         await AsyncStorage.setItem("user", JSON.stringify(user));
       } else {
-        await removeToken();
         await AsyncStorage.removeItem("user");
       }
     } catch (e) {
@@ -217,9 +186,34 @@ export const signIn = ({ email, password, rememberMe }) => {
   };
 };
 
-// 로그아웃·탈퇴 정리(clearLocalSession)는 utils/session.js에 있다 (토큰 갱신 실패 경로와 공유)
+// 서버에 리프레시 토큰 폐기를 요청한다 (그 로그인의 토큰 묶음만 폐기, 다른 기기는 유지).
+// 인증 없이 바디만 받고 항상 200이다. 실패해도 기기 정리는 진행하므로 응답을 기다리지 않는다.
+const revokeRefreshTokenOnServer = (refreshToken) => {
+  axios
+    .post(
+      `${BASE_URL}/auth/logout`,
+      { refresh_token: refreshToken },
+      { timeout: LOGOUT_TIMEOUT_MS }
+    )
+    .catch((e) => console.log("서버 로그아웃 요청 실패:", describeError(e)));
+};
+
+// 로그아웃: 저장된 리프레시 토큰을 먼저 읽어 서버 폐기를 요청한 뒤 기기를 정리한다
+// (정리가 먼저 지우면 보낼 토큰이 없다). 정리 함수는 utils/session.js (갱신 실패 경로와 공유)
 export const logout = () => {
   return async (dispatch) => {
+    // 토큰을 읽는 동안(저장 큐 대기) 다른 로그아웃·새 로그인이 끝났을 수 있으므로 세션 번호를 기억한다
+    const epoch = getSessionEpoch();
+    let refreshToken = null;
+    try {
+      refreshToken = await getRefreshToken();
+    } catch (e) {
+      // 못 읽어도 기기 정리는 한다
+    }
+    // 읽은 토큰은 이 세션 것이라 폐기 요청은 보내도 새 세션에 영향이 없다
+    if (refreshToken) revokeRefreshTokenOnServer(refreshToken);
+    // 그사이 세션이 바뀌었으면 이미 정리됐거나 새 로그인이 있었으므로 지우지 않는다 (새 세션 보호)
+    if (!isCurrentSession(epoch)) return;
     await clearLocalSession(dispatch);
   };
 };

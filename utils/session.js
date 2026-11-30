@@ -76,8 +76,17 @@ export const clearLocalSession = async (dispatch = store.dispatch) => {
   await Promise.all(removals);
 };
 
-// 서버가 토큰을 거절한 응답인지 (응답 없는 네트워크 오류·5xx는 false)
+// 저장된 리프레시 토큰이 없을 때 (이 버전 이전에 로그인한 사용자). 갱신을 보내지 않고 거절과 같이 처리한다
+export const NO_REFRESH_TOKEN = "NO_REFRESH_TOKEN";
+export const noRefreshTokenError = () => {
+  const error = new Error("저장된 리프레시 토큰이 없음");
+  error.code = NO_REFRESH_TOKEN;
+  return error;
+};
+
+// 서버가 토큰을 거절한 응답인지 (응답 없는 네트워크 오류·5xx는 false). 리프레시 토큰이 없는 경우도 포함
 export const isAuthRejection = (error) => {
+  if (error?.code === NO_REFRESH_TOKEN) return true;
   const status = error?.response?.status;
   return status === 401 || status === 403;
 };
