@@ -14,9 +14,10 @@ import { useFeedback } from "./FeedbackProvider";
 
 // 홈 상단 "베타 테스트 중이에요" 카드 (#51). 표시 조건은 FeedbackProvider가 정한다.
 // 화면을 가리지 않도록 일반 레이아웃으로 넣고, 오른쪽 위 X를 누르면 오늘만 숨긴다.
-// 나타날 때는 위에서 살짝 내려오며 서서히 보이고, 사라질 때는 반대로 올라가며 흐려진 뒤 빠진다.
+// 나타날 때는 작았다가 커지며 서서히 보이고, 사라질 때는 작아지며 흐려진 뒤 빠진다.
 const APPEAR_MS = 250;
 const DISAPPEAR_MS = 200;
+const START_SCALE = 0.9;
 
 // 숨김 조건이 되어도 사라지는 애니메이션이 끝날 때까지는 카드를 그려 둔다
 const FeedbackBanner = () => {
@@ -60,9 +61,9 @@ const FeedbackBanner = () => {
           opacity: appear,
           transform: [
             {
-              translateY: appear.interpolate({
+              scale: appear.interpolate({
                 inputRange: [0, 1],
-                outputRange: [-8, 0],
+                outputRange: [START_SCALE, 1],
               }),
             },
           ],
