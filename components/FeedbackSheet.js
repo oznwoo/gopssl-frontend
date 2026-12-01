@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "../styles/color";
 import { normalizeFont } from "../utils/responsive";
 import { FEEDBACK_MAX_LENGTH } from "../actions/feedbackActions";
+import { canSubmitFeedback } from "../utils/feedback";
 
 // 의견 입력 시트 (#51). 아래에서 올라오는 카드.
 // Modal을 쓰지 않고 앱 화면 위에 겹쳐 그린다: Android edge-to-edge에서 Modal(별도 창)은
@@ -50,6 +51,7 @@ const FeedbackSheet = ({
   value,
   onChangeText,
   isSending,
+  isPending,
   error,
   onSubmit,
   onClose,
@@ -69,7 +71,7 @@ const FeedbackSheet = ({
 
   if (!visible) return null;
 
-  const canSend = value.trim().length > 0 && !isSending;
+  const canSend = canSubmitFeedback({ draft: value, isSending, isPending });
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -147,7 +149,9 @@ const FeedbackSheet = ({
             {isSending ? (
               <ActivityIndicator size="small" color="#fff" />
             ) : (
-              <Text style={styles.sendText}>보내기</Text>
+              <Text style={styles.sendText}>
+                {isPending ? "보내는 중" : "보내기"}
+              </Text>
             )}
           </TouchableOpacity>
         </View>

@@ -43,6 +43,8 @@ export const feedbackOutcome = (result) => {
 // - 닫은 뒤 늦게 온 응답: 실패는 무시, 성공이면 초안 삭제·오늘 숨김만 조용히 (토스트 없음).
 //   초안은 보낸 내용과 같을 때만 지운다 (닫은 뒤 다시 열어 고쳐 쓰는 중이면 남긴다)
 // - isSending은 어떤 경로로든 false로 돌아온다 (finally). 닫힌 요청은 닫을 때 이미 false
+// - pending(보내기 잠금)은 시트와 상관없이 요청이 끝날 때 풀린다 (finally, 무조건).
+//   보내는 중 닫았다 다시 열어도 같은 내용을 두 번 보내지 않게 한다
 export const runFeedbackSubmission = async ({
   content,
   send,
@@ -50,6 +52,7 @@ export const runFeedbackSubmission = async ({
   isSameSession,
   ui,
 }) => {
+  ui.setPending(true);
   ui.setSending(true);
   ui.setError(null);
   let result = "failed";
@@ -58,6 +61,7 @@ export const runFeedbackSubmission = async ({
   } catch (e) {
     result = "failed";
   } finally {
+    ui.setPending(false);
     if (isAttached()) ui.setSending(false);
   }
 
@@ -78,3 +82,7 @@ export const runFeedbackSubmission = async ({
   if (outcome.toast) ui.showToast(outcome.toast);
   return "applied";
 };
+
+// 보내기 버튼을 누를 수 있는지. 이전 요청이 끝나지 않았으면(시트를 닫았다 다시 연 경우 포함) 잠근다
+export const canSubmitFeedback = ({ draft, isSending, isPending }) =>
+  !isSending && !isPending && draft.trim().length > 0;

@@ -16,6 +16,7 @@ import { normalizeFont } from "../utils/responsive";
 import { kstDateString, msUntilNextKstMidnight } from "../utils/kstDate";
 import { getSessionEpoch, isCurrentSession } from "../utils/session";
 import {
+  canSubmitFeedback,
   runFeedbackSubmission,
   shouldShowFeedbackBanner,
 } from "../utils/feedback";
@@ -51,6 +52,10 @@ export const FeedbackProvider = ({ children }) => {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
+  // 서버로 간 요청이 아직 끝나지 않음 (시트를 닫아도 유지). 같은 의견이 두 번 가지 않게 보내기를 잠근다.
+  // 연타처럼 렌더 전에 다시 눌리는 경우도 막도록 ref로 같이 들고 있다
+  const [isPending, setIsPending] = useState(false);
+  const pendingRef = useRef(false);
   const [sendError, setSendError] = useState(null);
 
   const [toast, setToast] = useState(null);
@@ -156,7 +161,12 @@ export const FeedbackProvider = ({ children }) => {
   }, []);
 
   const submit = useCallback(async () => {
-    if (isSending || !draft.trim()) return;
+    if (
+      pendingRef.current ||
+      !canSubmitFeedback({ draft, isSending, isPending })
+    ) {
+      return;
+    }
     const id = ++requestSeq.current;
     const epoch = getSessionEpoch();
     await runFeedbackSubmission({
@@ -165,6 +175,10 @@ export const FeedbackProvider = ({ children }) => {
       isAttached: () => requestSeq.current === id,
       isSameSession: () => isCurrentSession(epoch),
       ui: {
+        setPending: (v) => {
+          pendingRef.current = v;
+          setIsPending(v);
+        },
         setSending: setIsSending,
         setError: setSendError,
         closeSheet: () => setSheetVisible(false),
@@ -173,7 +187,7 @@ export const FeedbackProvider = ({ children }) => {
         showToast,
       },
     });
-  }, [isSending, draft, hideForToday, showToast]);
+  }, [isSending, isPending, draft, hideForToday, showToast]);
 
   const bannerVisible =
     hiddenDate !== undefined &&
@@ -193,6 +207,7 @@ export const FeedbackProvider = ({ children }) => {
         value={draft}
         onChangeText={setDraft}
         isSending={isSending}
+        isPending={isPending}
         error={sendError}
         onSubmit={submit}
         onClose={closeSheet}
