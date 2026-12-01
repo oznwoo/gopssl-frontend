@@ -28,7 +28,7 @@
       "android": { "track": "alpha" }
     },
     "beta": {
-      "android": { "track": "alpha" }
+      "android": { "track": "internal" }
     },
     "internal": {
       "android": { "track": "internal" }
