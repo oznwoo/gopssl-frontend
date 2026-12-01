@@ -5,3 +5,8 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 export const kstDateString = (now = new Date()) =>
   new Date(now.getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
+
+// 다음 KST 자정까지 남은 시간(ms). 앱을 켜 둔 채 날짜가 바뀌는 순간을 잡는 데 쓴다
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const msUntilNextKstMidnight = (now = new Date()) =>
+  DAY_MS - ((now.getTime() + KST_OFFSET_MS) % DAY_MS);

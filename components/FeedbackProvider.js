@@ -13,7 +13,8 @@ import { useSelector } from "react-redux";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "../styles/color";
 import { normalizeFont } from "../utils/responsive";
-import { kstDateString } from "../utils/kstDate";
+import { kstDateString, msUntilNextKstMidnight } from "../utils/kstDate";
+import { getSessionEpoch, isCurrentSession } from "../utils/session";
 import { feedbackOutcome, shouldShowFeedbackBanner } from "../utils/feedback";
 import { feedbackHiddenDateKey } from "../constants/storageKeys";
 import {
@@ -72,6 +73,15 @@ export const FeedbackProvider = ({ children }) => {
       sub.remove();
     };
   }, []);
+
+  // 앱을 켜 둔 채 KST 자정을 넘기면 날짜를 바꿔 다음 날 배너가 다시 뜨게 한다
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setToday(kstDateString()),
+      msUntilNextKstMidnight() + 1000
+    );
+    return () => clearTimeout(timer);
+  }, [today]);
 
   useEffect(() => {
     if (!userId) return undefined;
@@ -140,7 +150,11 @@ export const FeedbackProvider = ({ children }) => {
     if (isSending || !draft.trim()) return;
     setIsSending(true);
     setSendError(null);
+    // 응답을 기다리는 사이 로그아웃(다른 요청의 인증 실패 포함)됐으면 결과를 버린다.
+    // 지난 계정의 숨김 기록을 로그아웃 정리 뒤에 다시 저장하지 않게
+    const epoch = getSessionEpoch();
     const outcome = feedbackOutcome(await sendFeedback(draft));
+    if (!isCurrentSession(epoch)) return;
     setIsSending(false);
     setSendError(outcome.error);
     if (outcome.closeSheet) setSheetVisible(false);
