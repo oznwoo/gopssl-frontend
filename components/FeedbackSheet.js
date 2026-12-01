@@ -52,6 +52,8 @@ const FeedbackSheet = ({
   onChangeText,
   isSending,
   isPending,
+  consented,
+  onToggleConsent,
   error,
   onSubmit,
   onClose,
@@ -71,7 +73,12 @@ const FeedbackSheet = ({
 
   if (!visible) return null;
 
-  const canSend = canSubmitFeedback({ draft: value, isSending, isPending });
+  const canSend = canSubmitFeedback({
+    draft: value,
+    isSending,
+    isPending,
+    consented,
+  });
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -139,7 +146,40 @@ const FeedbackSheet = ({
               </Text>
             </View>
             {error ? <Text style={styles.error}>{error}</Text> : null}
+
+            {/* 동의 문구는 스크롤 영역 맨 끝(체크 줄 바로 위)에 둔다.
+                체크 줄은 아래에 고정해서 키보드가 올라와도 보내기 버튼과 같이 보이게 한다 */}
+            <View style={styles.consentBox}>
+              <Text style={styles.consentTitle}>
+                [선택] 개인정보 수집·이용 동의
+              </Text>
+              <Text style={styles.consentText}>
+                · 수집 항목: 의견 내용, 가입 이메일({email || "가입 이메일"}),
+                가게 이름, 앱 버전, 기기 모델, 보낸 시각{"\n"}
+                · 목적: 의견 확인 및 답변 메일 발송{"\n"}
+                · 보관 기간: 답변 후 1년 또는 회원 탈퇴 시까지{"\n"}
+                · 답변 메일 처리를 위해 Google(Gmail, 미국 등)로 전송됩니다
+              </Text>
+              <Text style={styles.consentText}>
+                동의하지 않아도 앱 사용에는 제한이 없으며, 이 경우 의견을 보낼
+                수 없습니다.
+              </Text>
+            </View>
           </ScrollView>
+
+          <TouchableOpacity
+            style={styles.consentRow}
+            onPress={onToggleConsent}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: consented }}
+            accessibilityLabel="개인정보 수집·이용에 동의합니다"
+            hitSlop={{ top: 6, bottom: 6 }}
+          >
+            <View style={[styles.checkbox, consented && styles.checkboxOn]}>
+              {consented && <Text style={styles.checkMark}>✓</Text>}
+            </View>
+            <Text style={styles.consentLabel}>위 내용에 동의합니다</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.sendButton, !canSend && styles.sendButtonDisabled]}
@@ -239,6 +279,52 @@ const styles = StyleSheet.create({
     fontSize: normalizeFont(13),
     letterSpacing: -0.3,
     color: colors.alert,
+  },
+  consentBox: {
+    gap: 4,
+    paddingTop: 4,
+  },
+  consentTitle: {
+    fontFamily: "nanumSquareB",
+    fontSize: normalizeFont(12),
+    letterSpacing: -0.3,
+    color: "#5C5C60",
+  },
+  consentText: {
+    fontFamily: "nanumSquareR",
+    fontSize: normalizeFont(11),
+    lineHeight: normalizeFont(17),
+    letterSpacing: -0.3,
+    color: "#8E8E93",
+  },
+  consentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderWidth: 1,
+    borderColor: "#2E2B1C",
+    borderRadius: 4,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  checkboxOn: {
+    backgroundColor: colors.purple,
+    borderColor: colors.purple,
+  },
+  checkMark: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "bold",
+  },
+  consentLabel: {
+    fontFamily: "nanumSquareB",
+    fontSize: normalizeFont(13),
+    letterSpacing: -0.3,
+    color: "#2E2B1C",
   },
   sendButton: {
     backgroundColor: colors.purple,

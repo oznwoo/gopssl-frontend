@@ -83,6 +83,9 @@ export const runFeedbackSubmission = async ({
   return "applied";
 };
 
-// 보내기 버튼을 누를 수 있는지. 이전 요청이 끝나지 않았으면(시트를 닫았다 다시 연 경우 포함) 잠근다
-export const canSubmitFeedback = ({ draft, isSending, isPending }) =>
-  !isSending && !isPending && draft.trim().length > 0;
+// 보내기 버튼을 누를 수 있는지. 모두 만족해야 한다
+// - 개인정보 수집·이용에 동의함 (선택 동의. 동의하지 않으면 보낼 수 없음)
+// - 내용이 공백만이 아님
+// - 이전 요청이 끝났음 (시트를 닫았다 다시 연 경우 포함)
+export const canSubmitFeedback = ({ draft, isSending, isPending, consented }) =>
+  consented === true && !isSending && !isPending && draft.trim().length > 0;

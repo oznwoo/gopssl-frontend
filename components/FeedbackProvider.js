@@ -20,7 +20,10 @@ import {
   runFeedbackSubmission,
   shouldShowFeedbackBanner,
 } from "../utils/feedback";
-import { feedbackHiddenDateKey } from "../constants/storageKeys";
+import {
+  feedbackConsentKey,
+  feedbackHiddenDateKey,
+} from "../constants/storageKeys";
 import {
   fetchFeedbackBannerEnabled,
   sendFeedback,
@@ -48,6 +51,8 @@ export const FeedbackProvider = ({ children }) => {
   // undefined: 기기 저장소를 아직 안 읽음 (배너 안 띄움, 읽은 뒤 깜빡이지 않게)
   const [hiddenDate, setHiddenDate] = useState(undefined);
   const [today, setToday] = useState(() => kstDateString());
+  // 의견 수집·이용 동의 (계정별로 기기에 기억). 읽기 전·실패 시에는 동의 안 함
+  const [consented, setConsented] = useState(false);
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const [draft, setDraft] = useState("");
@@ -103,6 +108,31 @@ export const FeedbackProvider = ({ children }) => {
       cancelled = true;
     };
   }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    let cancelled = false;
+    AsyncStorage.getItem(feedbackConsentKey(userId))
+      .catch(() => null)
+      .then((value) => {
+        if (!cancelled) setConsented(value === "true");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  // 체크하면 기억하고, 해제하면 지운다. 저장이 실패해도 지금 화면에서는 바뀐 값을 쓴다
+  const toggleConsent = useCallback(() => {
+    const next = !consented;
+    setConsented(next);
+    if (!userId) return;
+    const key = feedbackConsentKey(userId);
+    (next
+      ? AsyncStorage.setItem(key, "true")
+      : AsyncStorage.removeItem(key)
+    ).catch((e) => console.error("의견 수집 동의 저장 실패:", e?.message));
+  }, [consented, userId]);
 
   // 오늘(KST)만 숨긴다. 저장이 실패해도 지금 화면에서는 숨긴다
   const hideForToday = useCallback(() => {
@@ -163,7 +193,7 @@ export const FeedbackProvider = ({ children }) => {
   const submit = useCallback(async () => {
     if (
       pendingRef.current ||
-      !canSubmitFeedback({ draft, isSending, isPending })
+      !canSubmitFeedback({ draft, isSending, isPending, consented })
     ) {
       return;
     }
@@ -187,7 +217,7 @@ export const FeedbackProvider = ({ children }) => {
         showToast,
       },
     });
-  }, [isSending, isPending, draft, hideForToday, showToast]);
+  }, [isSending, isPending, consented, draft, hideForToday, showToast]);
 
   const bannerVisible =
     hiddenDate !== undefined &&
@@ -208,6 +238,8 @@ export const FeedbackProvider = ({ children }) => {
         onChangeText={setDraft}
         isSending={isSending}
         isPending={isPending}
+        consented={consented}
+        onToggleConsent={toggleConsent}
         error={sendError}
         onSubmit={submit}
         onClose={closeSheet}
