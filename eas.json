@@ -27,9 +27,6 @@
     "production": {
       "android": { "track": "alpha" }
     },
-    "beta": {
-      "android": { "track": "internal" }
-    },
     "internal": {
       "android": { "track": "internal" }
     }
