@@ -50,7 +50,11 @@ const SearchScreen = ({ navigation }) => {
     };
 
     fetchCustomers();
-  }, [dispatch, customers]);
+    // 화면을 처음 열 때 한 번만 조회한다. customers를 의존성에 넣으면 손님 0명 계정에서
+    // 빈 목록 응답(매번 새 배열)마다 effect가 다시 돌아 끝없이 재조회된다 (#53).
+    // 이후 갱신은 당겨서 새로고침과 등록·수정·복원 뒤의 getAllCustomer가 맡는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch]);
 
   const handleClearText = () => setSearchText("");
 
