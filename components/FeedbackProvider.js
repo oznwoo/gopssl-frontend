@@ -1,0 +1,213 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Animated, AppState, StyleSheet, Text } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSelector } from "react-redux";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import colors from "../styles/color";
+import { normalizeFont } from "../utils/responsive";
+import { kstDateString } from "../utils/kstDate";
+import { feedbackOutcome, shouldShowFeedbackBanner } from "../utils/feedback";
+import { feedbackHiddenDateKey } from "../constants/storageKeys";
+import {
+  fetchFeedbackBannerEnabled,
+  sendFeedback,
+} from "../actions/feedbackActions";
+import FeedbackSheet from "./FeedbackSheet";
+
+// 비공개 테스트용 의견 보내기 (#51).
+// 홈 상단 배너와 설정 → '의견 보내기'가 같은 입력 시트를 쓰도록 한곳에서 관리한다.
+// 로그인한 화면(MainNavigator)만 감싸므로 로그아웃하면 상태가 모두 사라진다.
+
+const TOAST_MS = 2000;
+
+const FeedbackContext = createContext(null);
+
+export const FeedbackProvider = ({ children }) => {
+  const insets = useSafeAreaInsets();
+  const userId = useSelector((state) => state.auth.user?.id);
+  const email = useSelector((state) => state.auth.user?.email);
+  const tourPending = useSelector(
+    (state) => state.tour.requested || state.tour.active
+  );
+
+  // null: 아직 모름 (배너 안 띄움)
+  const [enabled, setEnabled] = useState(null);
+  // undefined: 기기 저장소를 아직 안 읽음 (배너 안 띄움, 읽은 뒤 깜빡이지 않게)
+  const [hiddenDate, setHiddenDate] = useState(undefined);
+  const [today, setToday] = useState(() => kstDateString());
+
+  const [sheetVisible, setSheetVisible] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState(null);
+
+  const [toast, setToast] = useState(null);
+  const toastOpacity = useRef(new Animated.Value(0)).current;
+  const toastTimer = useRef(null);
+
+  // 서버 설정: 처음 + 앱이 다시 앞으로 올 때 (서버에서 껐다 켜는 것이 앱 재시작 없이 반영되게).
+  // 날짜도 그때 다시 계산한다 (자정을 넘겨 앱을 다시 열면 배너가 다시 뜨게)
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      setToday(kstDateString());
+      fetchFeedbackBannerEnabled().then((value) => {
+        if (!cancelled) setEnabled(value);
+      });
+    };
+    load();
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") load();
+    });
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    let cancelled = false;
+    AsyncStorage.getItem(feedbackHiddenDateKey(userId))
+      .catch(() => null) // 읽기 실패 시에는 띄우는 쪽으로
+      .then((value) => {
+        if (!cancelled) setHiddenDate(value);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  // 오늘(KST)만 숨긴다. 저장이 실패해도 지금 화면에서는 숨긴다
+  const hideForToday = useCallback(() => {
+    const date = kstDateString();
+    setToday(date);
+    setHiddenDate(date);
+    if (!userId) return;
+    AsyncStorage.setItem(feedbackHiddenDateKey(userId), date).catch((e) =>
+      console.error("피드백 배너 숨김 저장 실패:", e?.message)
+    );
+  }, [userId]);
+
+  const showToast = useCallback(
+    (message) => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      setToast(message);
+      toastOpacity.setValue(0);
+      Animated.timing(toastOpacity, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+      }).start();
+      toastTimer.current = setTimeout(() => {
+        Animated.timing(toastOpacity, {
+          toValue: 0,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => setToast(null));
+      }, TOAST_MS);
+    },
+    [toastOpacity]
+  );
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    },
+    []
+  );
+
+  const openSheet = useCallback(() => {
+    setSendError(null);
+    setSheetVisible(true);
+  }, []);
+
+  // 닫아도 쓰던 내용은 남겨 둔다 (실수로 닫았을 때 다시 쓰지 않게). 보내기에 성공하면 비운다
+  const closeSheet = useCallback(() => {
+    if (isSending) return;
+    setSheetVisible(false);
+  }, [isSending]);
+
+  const submit = useCallback(async () => {
+    if (isSending || !draft.trim()) return;
+    setIsSending(true);
+    setSendError(null);
+    const outcome = feedbackOutcome(await sendFeedback(draft));
+    setIsSending(false);
+    setSendError(outcome.error);
+    if (outcome.closeSheet) setSheetVisible(false);
+    if (outcome.clearDraft) setDraft("");
+    if (outcome.hideBannerToday) hideForToday();
+    if (outcome.toast) showToast(outcome.toast);
+  }, [isSending, draft, hideForToday, showToast]);
+
+  const bannerVisible =
+    hiddenDate !== undefined &&
+    shouldShowFeedbackBanner({ enabled, tourPending, hiddenDate, today });
+
+  const value = useMemo(
+    () => ({ bannerVisible, dismissBanner: hideForToday, openSheet }),
+    [bannerVisible, hideForToday, openSheet]
+  );
+
+  return (
+    <FeedbackContext.Provider value={value}>
+      {children}
+      <FeedbackSheet
+        visible={sheetVisible}
+        email={email}
+        value={draft}
+        onChangeText={setDraft}
+        isSending={isSending}
+        error={sendError}
+        onSubmit={submit}
+        onClose={closeSheet}
+      />
+      {toast && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.toast,
+            { bottom: insets.bottom + 88, opacity: toastOpacity },
+          ]}
+        >
+          <Text style={styles.toastText}>{toast}</Text>
+        </Animated.View>
+      )}
+    </FeedbackContext.Provider>
+  );
+};
+
+// Provider 밖에서는 배너를 숨기고 시트도 열지 않는다
+const FALLBACK = {
+  bannerVisible: false,
+  dismissBanner: () => {},
+  openSheet: () => {},
+};
+
+export const useFeedback = () => useContext(FeedbackContext) ?? FALLBACK;
+
+const styles = StyleSheet.create({
+  toast: {
+    position: "absolute",
+    alignSelf: "center",
+    backgroundColor: "rgba(46, 43, 28, 0.9)",
+    borderRadius: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  toastText: {
+    fontFamily: "nanumSquareB",
+    fontSize: normalizeFont(15),
+    letterSpacing: -0.5,
+    color: "#fff",
+  },
+});

@@ -9,5 +9,8 @@ export const CUSTOMER_CACHE_KEY = "customers_cache";
 // 어제 리포트를 마지막으로 본 날짜 (계정별)
 export const lastReportDateKey = (userId) => `@lastReportDate_${userId}`;
 
+// 피드백 배너를 숨긴 KST 날짜 (계정별). 로그아웃·계정 전환 시 지운다
+export const feedbackHiddenDateKey = (userId) => `@feedbackHiddenDate_${userId}`;
+
 // 리프레시 토큰 — SecureStore 전용 키 (AsyncStorage에 저장 금지). utils/tokenStorage.js만 쓴다
 export const REFRESH_TOKEN_KEY = "refresh_token";
