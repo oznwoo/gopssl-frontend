@@ -16,6 +16,7 @@ import { fetchDailyReport } from "../actions/reportActions";
 import colors from "../styles/color";
 import DailyReportModal from "../components/DailyReportModal";
 import { HomeTourProvider } from "../components/HomeTour";
+import { FeedbackProvider } from "../components/FeedbackProvider";
 
 const AppNavigator = () => {
   const dispatch = useDispatch();
@@ -94,7 +95,9 @@ const AppNavigator = () => {
       <NavigationContainer>
         {isAuth ? (
           <HomeTourProvider>
-            <MainNavigator />
+            <FeedbackProvider>
+              <MainNavigator />
+            </FeedbackProvider>
           </HomeTourProvider>
         ) : isFirst ? (
           <OnboardingNavigator />
