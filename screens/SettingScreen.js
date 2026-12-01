@@ -24,6 +24,7 @@ import SettingItem from "../components/SettingItem";
 import { describeError } from "../utils/describeError";
 import { requestHomeTour } from "../store/tourSlice";
 import * as Application from "expo-application";
+import { useFeedback } from "../components/FeedbackProvider";
 
 // 설정 화면 맨 아래에 작게 보여 줄 앱 버전. 예: "앱 버전 1.1.0 (5)"
 // 설치된 앱에서 읽으므로 내부 테스트 때 폰에 어떤 빌드가 깔렸는지 Play Console과 바로 비교할 수 있다.
@@ -45,6 +46,8 @@ const SettingScreen = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   // 탈퇴 직후 user가 null이 되어도 화면이 전환되기 전까지 깨지지 않도록
   const name = useSelector((state) => state.auth.user?.name);
+  // 배너 표시 여부와 관계없이 항상 보이는 의견 보내기 (홈 배너와 같은 시트)
+  const { openSheet: openFeedback } = useFeedback();
 
   const handleNavigate = (target) => {
     navigation.navigate(target);
@@ -170,6 +173,17 @@ const SettingScreen = () => {
                 />
               }
               onPress={handleReplayGuide}
+            />
+            <SettingItem
+              title={"의견 보내기"}
+              icon={
+                <Ionicons
+                  name="chatbubble-ellipses-outline"
+                  size={16}
+                  color={colors.purple}
+                />
+              }
+              onPress={openFeedback}
             />
           </View>
         </View>

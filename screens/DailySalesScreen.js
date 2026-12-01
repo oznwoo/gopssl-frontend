@@ -21,6 +21,7 @@ import { normalizeFont } from "../utils/responsive";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { describeError } from "../utils/describeError";
 import { useHomeTourAutoStart, useTourTarget } from "../components/HomeTour";
+import FeedbackBanner from "../components/FeedbackBanner";
 
 const DailySalesScreen = () => {
   const insets = useSafeAreaInsets();
@@ -113,6 +114,10 @@ const DailySalesScreen = () => {
           />
         </View>
       </View>
+
+      {/* 비공개 테스트 의견 배너. 코치마크가 예정됐거나 떠 있는 동안에는 숨겨서
+          안내 도중 레이아웃이 바뀌지 않게 한다 (FeedbackProvider) */}
+      <FeedbackBanner />
 
       <View style={styles.contentContainer}>
         {/* 👇 스크롤에 따라 서서히 사라지는 타이틀 */}
