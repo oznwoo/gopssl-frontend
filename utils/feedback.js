@@ -34,3 +34,47 @@ export const feedbackOutcome = (result) => {
         : "전송에 실패했어요. 다시 시도해 주세요",
   };
 };
+
+// 보내기 한 번의 흐름 (#51). React 밖에서 테스트할 수 있게 부수 효과를 ui로 받는다.
+// - isAttached(): 이 요청이 아직 시트에 붙어 있는지. 보내는 중 시트를 닫으면 false가 된다
+// - isSameSession(): 요청을 보낸 뒤 로그아웃·재로그인이 없었는지
+// 규칙
+// - 로그아웃됐으면 결과를 모두 버린다 (지난 계정의 숨김 기록을 다시 쓰지 않게)
+// - 닫은 뒤 늦게 온 응답: 실패는 무시, 성공이면 초안 삭제·오늘 숨김만 조용히 (토스트 없음).
+//   초안은 보낸 내용과 같을 때만 지운다 (닫은 뒤 다시 열어 고쳐 쓰는 중이면 남긴다)
+// - isSending은 어떤 경로로든 false로 돌아온다 (finally). 닫힌 요청은 닫을 때 이미 false
+export const runFeedbackSubmission = async ({
+  content,
+  send,
+  isAttached,
+  isSameSession,
+  ui,
+}) => {
+  ui.setSending(true);
+  ui.setError(null);
+  let result = "failed";
+  try {
+    result = await send(content);
+  } catch (e) {
+    result = "failed";
+  } finally {
+    if (isAttached()) ui.setSending(false);
+  }
+
+  if (!isSameSession()) return "discarded";
+
+  if (!isAttached()) {
+    if (result !== "ok") return "ignored";
+    ui.clearDraftIf(content);
+    ui.hideBannerToday();
+    return "applied_silently";
+  }
+
+  const outcome = feedbackOutcome(result);
+  ui.setError(outcome.error);
+  if (outcome.closeSheet) ui.closeSheet();
+  if (outcome.clearDraft) ui.clearDraftIf(content);
+  if (outcome.hideBannerToday) ui.hideBannerToday();
+  if (outcome.toast) ui.showToast(outcome.toast);
+  return "applied";
+};

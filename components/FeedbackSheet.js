@@ -25,6 +25,7 @@ import { FEEDBACK_MAX_LENGTH } from "../actions/feedbackActions";
 // 같은 창 안의 KeyboardAvoidingView(padding)가 키보드 위치만큼 시트를 밀어 올리고,
 // 안내 문구·입력 칸은 ScrollView로 줄어들게 해서 보내기 버튼은 항상 키보드 위에 남긴다.
 // 키보드가 없을 때는 하단 3버튼 내비게이션·홈 인디케이터만큼(insets.bottom) 띄운다.
+// 보내는 중에도 X·뒤로 가기·바깥 탭으로 닫을 수 있다 (응답이 늦어도 앱을 계속 쓰게).
 
 const useKeyboardVisible = () => {
   const [visible, setVisible] = useState(false);
@@ -97,7 +98,6 @@ const FeedbackSheet = ({
               onPress={onClose}
               hitSlop={12}
               accessibilityLabel="닫기"
-              disabled={isSending}
             >
               <Ionicons name="close" size={22} color={colors.lightPurple} />
             </TouchableOpacity>

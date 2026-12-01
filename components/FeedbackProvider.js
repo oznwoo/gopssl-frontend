@@ -15,7 +15,10 @@ import colors from "../styles/color";
 import { normalizeFont } from "../utils/responsive";
 import { kstDateString, msUntilNextKstMidnight } from "../utils/kstDate";
 import { getSessionEpoch, isCurrentSession } from "../utils/session";
-import { feedbackOutcome, shouldShowFeedbackBanner } from "../utils/feedback";
+import {
+  runFeedbackSubmission,
+  shouldShowFeedbackBanner,
+} from "../utils/feedback";
 import { feedbackHiddenDateKey } from "../constants/storageKeys";
 import {
   fetchFeedbackBannerEnabled,
@@ -140,27 +143,36 @@ export const FeedbackProvider = ({ children }) => {
     setSheetVisible(true);
   }, []);
 
-  // 닫아도 쓰던 내용은 남겨 둔다 (실수로 닫았을 때 다시 쓰지 않게). 보내기에 성공하면 비운다
+  // 보내는 중인 요청 번호. 시트를 닫으면 번호를 올려 그 요청을 시트에서 떼어 낸다
+  // (응답을 기다리지 않고 바로 닫힘. 늦은 응답 처리는 runFeedbackSubmission 참고)
+  const requestSeq = useRef(0);
+
+  // 보내는 중에도 닫을 수 있다 (응답이 오지 않아도 앱을 계속 쓸 수 있게).
+  // 쓰던 내용은 남겨 두고 다시 열면 그대로 보인다. 보내기에 성공하면 비운다
   const closeSheet = useCallback(() => {
-    if (isSending) return;
+    requestSeq.current += 1;
+    setIsSending(false);
     setSheetVisible(false);
-  }, [isSending]);
+  }, []);
 
   const submit = useCallback(async () => {
     if (isSending || !draft.trim()) return;
-    setIsSending(true);
-    setSendError(null);
-    // 응답을 기다리는 사이 로그아웃(다른 요청의 인증 실패 포함)됐으면 결과를 버린다.
-    // 지난 계정의 숨김 기록을 로그아웃 정리 뒤에 다시 저장하지 않게
+    const id = ++requestSeq.current;
     const epoch = getSessionEpoch();
-    const outcome = feedbackOutcome(await sendFeedback(draft));
-    if (!isCurrentSession(epoch)) return;
-    setIsSending(false);
-    setSendError(outcome.error);
-    if (outcome.closeSheet) setSheetVisible(false);
-    if (outcome.clearDraft) setDraft("");
-    if (outcome.hideBannerToday) hideForToday();
-    if (outcome.toast) showToast(outcome.toast);
+    await runFeedbackSubmission({
+      content: draft,
+      send: sendFeedback,
+      isAttached: () => requestSeq.current === id,
+      isSameSession: () => isCurrentSession(epoch),
+      ui: {
+        setSending: setIsSending,
+        setError: setSendError,
+        closeSheet: () => setSheetVisible(false),
+        clearDraftIf: (sent) => setDraft((d) => (d === sent ? "" : d)),
+        hideBannerToday: hideForToday,
+        showToast,
+      },
+    });
   }, [isSending, draft, hideForToday, showToast]);
 
   const bannerVisible =

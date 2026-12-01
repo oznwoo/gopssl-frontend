@@ -36,6 +36,9 @@ export const getDeviceModel = () => {
   return `${model}${os}`.slice(0, DEVICE_MODEL_MAX_LENGTH);
 };
 
+// 응답 없이 오래 걸리면 실패로 본다 (이 요청만. apiClient 전역 기본값은 그대로)
+export const FEEDBACK_TIMEOUT_MS = 15000;
+
 export const FEEDBACK_RESULT = {
   OK: "ok",
   RATE_LIMITED: "rate_limited",
@@ -46,11 +49,15 @@ export const FEEDBACK_RESULT = {
 // 입력 내용은 로그에 남기지 않는다 (손님 개인정보가 섞여 있을 수 있음)
 export const sendFeedback = async (content) => {
   try {
-    await apiClient.post("/feedback", {
-      content: content.trim(),
-      app_version: getAppVersion(),
-      device_model: getDeviceModel(),
-    });
+    await apiClient.post(
+      "/feedback",
+      {
+        content: content.trim(),
+        app_version: getAppVersion(),
+        device_model: getDeviceModel(),
+      },
+      { timeout: FEEDBACK_TIMEOUT_MS }
+    );
     return FEEDBACK_RESULT.OK;
   } catch (e) {
     const status = e?.response?.status;
