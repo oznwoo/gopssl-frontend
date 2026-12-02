@@ -20,7 +20,7 @@ import {
     TypeInput,
     CustomerSearchInput,
 } from "./Input";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 import { useNavigation } from "@react-navigation/native";
 import { SaleSchema } from "../schemas/SaleSchema";
 import {
@@ -32,10 +32,15 @@ import { commonStyles } from "../styles/commonStyles";
 import { getAllCustomer, registerCustomer } from "../actions/customerActions";
 import { normalizeFont } from "../utils/responsive";
 import { describeError } from "../utils/describeError";
-import { CUSTOMER_CHOICE, isNamedNewCustomer } from "../utils/customerChoice";
+import {
+    CUSTOMER_CHOICE,
+    isNamedNewCustomer,
+    resolveTypedChoice,
+} from "../utils/customerChoice";
 
 const SaleForm = ({ saleDate, data, mode }) => {
     const dispatch = useDispatch();
+    const store = useStore();
     const navigation = useNavigation();
     const { id } = useSelector((state) => state.auth.user);
     const scrollViewRef = useRef(null);
@@ -171,6 +176,19 @@ const SaleForm = ({ saleDate, data, mode }) => {
                     text: "등록",
                     style: "default",
                     onPress: async () => {
+                        // 확인창이 떠 있는 사이 손님 목록이 갱신돼 검색 결과가 생겼으면 등록하지 않는다.
+                        // 폼에는 CustomerSearchInput이 이미 "검색된 고객을 선택하거나..." 에러를 띄웠다
+                        if (
+                            values.customerChoice ===
+                                CUSTOMER_CHOICE.NO_RESULTS &&
+                            resolveTypedChoice(
+                                store.getState().customer.list || [],
+                                values.name,
+                            ) === CUSTOMER_CHOICE.HAS_RESULTS
+                        ) {
+                            setSubmitting(false);
+                            return;
+                        }
                         setSubmitting(true);
                         let isCustomerReady = false;
                         try {
