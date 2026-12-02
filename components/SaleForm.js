@@ -162,7 +162,11 @@ const SaleForm = ({ saleDate, data, mode }) => {
                 ? `새 고객 '${newName}'님을 등록하고 매출을 등록하시겠습니까?`
                 : "매출을 등록하시겠습니까?",
             [
-                { text: "취소", style: "cancel", onPress: () => {} },
+                {
+                    text: "취소",
+                    style: "cancel",
+                    onPress: () => setSubmitting(false),
+                },
                 {
                     text: "등록",
                     style: "default",
@@ -215,7 +219,11 @@ const SaleForm = ({ saleDate, data, mode }) => {
                     },
                 },
             ],
-            { cancelable: true },
+            {
+                cancelable: true,
+                // Android: 바깥을 누르거나 뒤로 가기로 닫으면 취소 버튼 대신 이것만 불린다
+                onDismiss: () => setSubmitting(false),
+            },
         );
     };
 
