@@ -20,7 +20,7 @@ import {
     TypeInput,
     CustomerSearchInput,
 } from "./Input";
-import { useDispatch, useSelector, useStore } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { useNavigation } from "@react-navigation/native";
 import { SaleSchema } from "../schemas/SaleSchema";
 import {
@@ -32,11 +32,7 @@ import { commonStyles } from "../styles/commonStyles";
 import { getAllCustomer, registerCustomer } from "../actions/customerActions";
 import { normalizeFont } from "../utils/responsive";
 import { describeError } from "../utils/describeError";
-import {
-    CUSTOMER_CHOICE,
-    isNamedNewCustomer,
-    resolveTypedChoice,
-} from "../utils/customerChoice";
+import { CUSTOMER_CHOICE } from "../utils/customerChoice";
 
 // 값이 바뀔 때마다 최신 값 전체로 검증한다 (등록 모드).
 // Formik의 setFieldValue는 값은 바로 반영하지만 검증은 마지막 렌더의 값으로 한다.
@@ -51,7 +47,6 @@ const ValidateOnValuesChange = ({ values, validateForm }) => {
 
 const SaleForm = ({ saleDate, data, mode }) => {
     const dispatch = useDispatch();
-    const store = useStore();
     const navigation = useNavigation();
     const { id } = useSelector((state) => state.auth.user);
     const scrollViewRef = useRef(null);
@@ -140,11 +135,13 @@ const SaleForm = ({ saleDate, data, mode }) => {
 
     // 등록 핸들러
     const handleRegister = (values, formikHelpers) => {
-        const { setSubmitting, setValues, resetForm } = formikHelpers;
+        const { setSubmitting, resetForm } = formikHelpers;
         const isExisting = values.customerChoice === CUSTOMER_CHOICE.EXISTING;
-        const newName = isNamedNewCustomer(values.customerChoice)
-            ? values.name.trim()
-            : undefined;
+        // "신규고객" 버튼은 이름을 보내지 않는다 (서버 기본값)
+        const newName =
+            values.customerChoice === CUSTOMER_CHOICE.NEW
+                ? values.name.trim()
+                : undefined;
 
         // 목록 갱신이 실패해도 매출 등록 결과에는 영향을 주지 않는다
         const refreshCustomers = async () => {
@@ -163,16 +160,6 @@ const SaleForm = ({ saleDate, data, mode }) => {
                 registerCustomer({ user_id: id, name: newName }),
             );
             createdCustomer.current = { name: newName, id: res.id };
-            // 목록을 갱신하면 방금 만든 손님이 검색되므로, 다시 등록할 때
-            // "검색된 고객을 선택하거나..."로 막히지 않게 새 고객으로 확정해 둔다
-            setValues(
-                (prev) =>
-                    prev.name === values.name &&
-                    isNamedNewCustomer(prev.customerChoice)
-                        ? { ...prev, customerChoice: CUSTOMER_CHOICE.NEW }
-                        : prev,
-                false,
-            );
             return res.id;
         };
 
@@ -191,19 +178,6 @@ const SaleForm = ({ saleDate, data, mode }) => {
                     text: "등록",
                     style: "default",
                     onPress: async () => {
-                        // 확인창이 떠 있는 사이 손님 목록이 갱신돼 검색 결과가 생겼으면 등록하지 않는다.
-                        // 폼에는 CustomerSearchInput이 이미 "검색된 고객을 선택하거나..." 에러를 띄웠다
-                        if (
-                            values.customerChoice ===
-                                CUSTOMER_CHOICE.NO_RESULTS &&
-                            resolveTypedChoice(
-                                store.getState().customer.list || [],
-                                values.name,
-                            ) === CUSTOMER_CHOICE.HAS_RESULTS
-                        ) {
-                            setSubmitting(false);
-                            return;
-                        }
                         setSubmitting(true);
                         let isCustomerReady = false;
                         try {
