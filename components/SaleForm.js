@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     ScrollView,
@@ -38,6 +38,17 @@ import {
     resolveTypedChoice,
 } from "../utils/customerChoice";
 
+// 값이 바뀔 때마다 최신 값 전체로 검증한다 (등록 모드).
+// Formik의 setFieldValue는 값은 바로 반영하지만 검증은 마지막 렌더의 값으로 한다.
+// 시술 선택처럼 한 번에 여러 필드를 바꾸면 마지막 검증이 옛 값으로 돌아, 이미 고른 시술이
+// 없다는 에러가 남고 등록 버튼이 계속 흐렸다. 그래서 validateOnChange를 끄고 여기서 검증한다
+const ValidateOnValuesChange = ({ values, validateForm }) => {
+    useEffect(() => {
+        validateForm(values);
+    }, [values, validateForm]);
+    return null;
+};
+
 const SaleForm = ({ saleDate, data, mode }) => {
     const dispatch = useDispatch();
     const store = useStore();
@@ -49,6 +60,10 @@ const SaleForm = ({ saleDate, data, mode }) => {
     // name은 서버에 보낸 이름("신규고객" 버튼이면 undefined). 이름이 바뀌면 쓰지 않는다.
     // 매출 등록에 성공하면 비우고, 화면을 나가면 함께 사라진다
     const createdCustomer = useRef(null);
+
+    // 등록에 성공할 때마다 올린다. 시술 입력 칸은 선택을 자기 상태로 들고 있어 resetForm으로 비워지지 않으므로,
+    // key로 새로 그려 이어서 등록할 때 화면과 폼 값이 어긋나지 않게 한다
+    const [registerCount, setRegisterCount] = useState(0);
 
     // 각 입력 필드의 Y 위치를 저장할 객체
     const inputPositions = useRef({});
@@ -224,6 +239,7 @@ const SaleForm = ({ saleDate, data, mode }) => {
                             await refreshCustomers();
                             Alert.alert("알림", "매출 등록이 완료되었습니다.");
                             resetForm();
+                            setRegisterCount((count) => count + 1);
                         } catch (error) {
                             console.log(describeError(error));
                             // 손님은 만들어졌으므로 목록에 보이게 한다
@@ -352,14 +368,15 @@ const SaleForm = ({ saleDate, data, mode }) => {
                 validationSchema={SaleSchema}
                 onSubmit={mode === "view" ? handleUpdate : handleRegister}
                 enableReinitialize
+                validateOnChange={mode === "view"}
             >
                 {({
                     handleChange,
                     handleBlur,
                     handleSubmit,
                     setFieldValue,
-                    setValues,
                     setFieldError,
+                    validateForm,
                     values,
                     errors,
                     touched,
@@ -375,6 +392,12 @@ const SaleForm = ({ saleDate, data, mode }) => {
 
                     return (
                         <View style={styles.formContainer}>
+                            {mode !== "view" && (
+                                <ValidateOnValuesChange
+                                    values={values}
+                                    validateForm={validateForm}
+                                />
+                            )}
                             <ScrollView
                                 ref={scrollViewRef}
                                 style={styles.scrollView}
@@ -400,13 +423,10 @@ const SaleForm = ({ saleDate, data, mode }) => {
                                                 customerChoice,
                                             ) => {
                                                 if (mode !== "view") {
-                                                    setValues((prev) => ({
-                                                        ...prev,
-                                                        customerId,
-                                                        name,
+                                                    setFieldValue(
+                                                        "customerChoice",
                                                         customerChoice,
-                                                    }));
-                                                    return;
+                                                    );
                                                 }
                                                 setFieldValue(
                                                     "customerId",
@@ -468,6 +488,7 @@ const SaleForm = ({ saleDate, data, mode }) => {
                                         }
                                     >
                                         <TreatmentInput
+                                            key={registerCount}
                                             id="treatments"
                                             label="시술"
                                             useBlur={false}

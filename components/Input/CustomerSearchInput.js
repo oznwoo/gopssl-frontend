@@ -61,8 +61,8 @@ const CustomerSearchInput = ({
         : searchCustomers(customers, query),
     [query, isActive, customers, minLength]
   );
-  // 입력값이 있으면 검색 결과가 없어도 항상 보여 준다
-  const showNewItem = isRegister && !isNew && query.length > 0;
+  // 검색 결과가 없으면 자동으로 새 고객이 되므로(안내 문구로 알림) 결과가 있을 때만 보여 준다
+  const showNewItem = isRegister && !isNew && results.length > 0;
 
   const changeText = (text) => {
     if (isRegister) {
@@ -188,7 +188,7 @@ const CustomerSearchInput = ({
             {`'${query}'님은 새 고객으로 등록돼요`}
           </Text>
         )}
-        {!readOnly && isActive && (results.length > 0 || showNewItem) && (
+        {!readOnly && isActive && results.length > 0 && (
           <View>
             <FlatList
               data={results}
@@ -239,7 +239,7 @@ const CustomerSearchInput = ({
               ListFooterComponent={
                 showNewItem ? (
                   <>
-                    {results.length > 0 && <View style={styles.divideLine} />}
+                    <View style={styles.divideLine} />
                     <TouchableOpacity
                       style={styles.newCustomerItem}
                       onPress={handleSelectNew}
