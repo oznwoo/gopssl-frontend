@@ -20,6 +20,7 @@ import {
   runFeedbackSubmission,
   shouldShowFeedbackBanner,
 } from "../utils/feedback";
+import { resolveHomeBanner } from "../utils/appUpdate";
 import {
   feedbackConsentKey,
   feedbackHiddenDateKey,
@@ -36,9 +37,13 @@ import FeedbackSheet from "./FeedbackSheet";
 
 const TOAST_MS = 2000;
 
+// appUpdate를 넘기지 않으면 업데이트 안내 없이 의견 배너만 동작한다
+const NO_UPDATE = { kind: null, ready: true };
+
 const FeedbackContext = createContext(null);
 
-export const FeedbackProvider = ({ children }) => {
+// appUpdate: useAppUpdate의 결과. 홈 상단 배너 자리가 하나라 업데이트 배너도 여기서 같이 정한다 (#58)
+export const FeedbackProvider = ({ children, appUpdate = NO_UPDATE }) => {
   const insets = useSafeAreaInsets();
   const userId = useSelector((state) => state.auth.user?.id);
   const email = useSelector((state) => state.auth.user?.email);
@@ -219,13 +224,30 @@ export const FeedbackProvider = ({ children }) => {
     });
   }, [isSending, isPending, consented, draft, hideForToday, showToast]);
 
-  const bannerVisible =
+  const feedbackVisible =
     hiddenDate !== undefined &&
     shouldShowFeedbackBanner({ enabled, tourPending, hiddenDate, today });
 
+  // 홈 상단에 띄울 배너 (HOME_BANNER 값 또는 null)
+  const banner = resolveHomeBanner({
+    updateReady: appUpdate.ready,
+    updateKind: appUpdate.kind,
+    updateHiddenDate: appUpdate.hiddenDate,
+    today: appUpdate.today,
+    tourPending,
+    feedbackVisible,
+  });
+
+  const { update: openUpdate, dismiss: dismissUpdate } = appUpdate;
   const value = useMemo(
-    () => ({ bannerVisible, dismissBanner: hideForToday, openSheet }),
-    [bannerVisible, hideForToday, openSheet]
+    () => ({
+      banner,
+      dismissFeedback: hideForToday,
+      openSheet,
+      dismissUpdate,
+      openUpdate,
+    }),
+    [banner, hideForToday, openSheet, dismissUpdate, openUpdate]
   );
 
   return (
@@ -261,9 +283,11 @@ export const FeedbackProvider = ({ children }) => {
 
 // Provider 밖에서는 배너를 숨기고 시트도 열지 않는다
 const FALLBACK = {
-  bannerVisible: false,
-  dismissBanner: () => {},
+  banner: null,
+  dismissFeedback: () => {},
   openSheet: () => {},
+  dismissUpdate: () => {},
+  openUpdate: () => {},
 };
 
 export const useFeedback = () => useContext(FeedbackContext) ?? FALLBACK;

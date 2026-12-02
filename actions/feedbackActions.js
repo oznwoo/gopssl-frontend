@@ -8,11 +8,18 @@ export const FEEDBACK_MAX_LENGTH = 2000;
 const APP_VERSION_MAX_LENGTH = 50;
 const DEVICE_MODEL_MAX_LENGTH = 100;
 
+// 응답 없이 오래 걸리면 실패로 본다
+export const APP_CONFIG_TIMEOUT_MS = 15000;
+
+// 서버 설정 조회. 피드백 배너와 업데이트 안내(appUpdateActions)가 같이 쓴다
+export const getAppConfig = () =>
+  apiClient.get("/app-config", { timeout: APP_CONFIG_TIMEOUT_MS });
+
 // 피드백 배너를 켤지 서버 설정을 읽는다.
 // 실패(네트워크·404·5xx)하거나 값이 true가 아니면 false → 배너를 띄우지 않는다
 export const fetchFeedbackBannerEnabled = async () => {
   try {
-    const response = await apiClient.get("/app-config");
+    const response = await getAppConfig();
     return response?.data?.feedback_banner_enabled === true;
   } catch (e) {
     console.log("앱 설정 조회 실패:", e?.response?.status ?? e?.code ?? "");

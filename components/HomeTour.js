@@ -92,7 +92,9 @@ const unionRect = (rects) => {
   return { x: left, y: top, width: right - left, height: bottom - top };
 };
 
-export const HomeTourProvider = ({ children }) => {
+// blocked: 강제 업데이트 안내가 떠 있음. 그동안 안내를 시작하지 않고, 떠 있던 안내는 가린다
+// (Android에서는 나중에 연 Modal이 위에 쌓여 강제 안내를 덮을 수 있다)
+export const HomeTourProvider = ({ children, blocked = false }) => {
   const dispatch = useDispatch();
   const userId = useSelector((state) => state.auth.user?.id);
   const targetsRef = useRef({});
@@ -155,8 +157,8 @@ export const HomeTourProvider = ({ children }) => {
   }, [stepIndex]);
 
   const value = useMemo(
-    () => ({ register, unregister, start }),
-    [register, unregister, start]
+    () => ({ register, unregister, start, blocked }),
+    [register, unregister, start, blocked]
   );
 
   return (
@@ -165,7 +167,7 @@ export const HomeTourProvider = ({ children }) => {
         {children}
       </View>
       <TourOverlay
-        visible={stepIndex >= 0}
+        visible={stepIndex >= 0 && !blocked}
         stepIndex={stepIndex}
         rect={measured.index === stepIndex ? measured.rect : undefined}
         onPrev={() => setStepIndex((i) => Math.max(0, i - 1))}
@@ -205,7 +207,7 @@ export const useHomeTourAutoStart = (ready, onBeforeStart) => {
   const userId = useSelector((state) => state.auth.user?.id);
 
   useEffect(() => {
-    if (!ctx || !requested || !ready || !isFocused) return undefined;
+    if (!ctx || ctx.blocked || !requested || !ready || !isFocused) return undefined;
     let cancelled = false;
     let timer = null;
 
