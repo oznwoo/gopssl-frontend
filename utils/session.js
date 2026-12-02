@@ -9,6 +9,7 @@ import {
   lastReportDateKey,
   feedbackHiddenDateKey,
   feedbackConsentKey,
+  appUpdateHiddenDateKey,
 } from "../constants/storageKeys";
 
 // constants/baseURL.js(axios 인스턴스)와 actions/authActions.js가 같이 쓰는 로그아웃 정리.
@@ -38,7 +39,7 @@ const parseUserId = (json) => {
 const logFailure = (promise) =>
   promise.catch((e) => console.error("로컬 세션 정리 중 오류:", e?.message));
 
-// 기기에 남은 로그인 흔적(토큰·가게 정보·고객 캐시·리포트 날짜·피드백 배너 숨김 날짜·의견 수집 동의)을 지우고 Redux를 로그아웃 상태로 만든다.
+// 기기에 남은 로그인 흔적(토큰·가게 정보·고객 캐시·리포트 날짜·피드백 배너 숨김 날짜·의견 수집 동의·업데이트 배너 숨김 날짜)을 지우고 Redux를 로그아웃 상태로 만든다.
 // 로그아웃·회원 탈퇴·토큰 갱신 거절(401/403)이 같이 쓴다. 여러 번 불려도 안전하다(멱등).
 // - 한 항목 삭제가 실패해도 나머지는 계속 지우고, 화면은 항상 로그인 화면으로 보낸다
 // - Redux 로그아웃을 저장소 삭제보다 먼저 해서, 늦게 온 손님 목록 응답(getAllCustomer)이
@@ -63,7 +64,8 @@ export const clearLocalSession = async (dispatch = store.dispatch) => {
     storageKeys.push(
       lastReportDateKey(reduxUserId),
       feedbackHiddenDateKey(reduxUserId),
-      feedbackConsentKey(reduxUserId)
+      feedbackConsentKey(reduxUserId),
+      appUpdateHiddenDateKey(reduxUserId)
     );
   }
   const removals = [
@@ -81,6 +83,7 @@ export const clearLocalSession = async (dispatch = store.dispatch) => {
             lastReportDateKey(storedUserId),
             feedbackHiddenDateKey(storedUserId),
             feedbackConsentKey(storedUserId),
+            appUpdateHiddenDateKey(storedUserId),
           ])
         )
       );
