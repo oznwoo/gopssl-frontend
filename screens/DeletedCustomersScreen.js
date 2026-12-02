@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useDispatch } from "react-redux";
 import { apiClient } from "../constants/baseURL";
 import {
@@ -30,19 +30,33 @@ const DeletedCustomersScreen = () => {
   const [deletedList, setDeletedList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    const fetchDeleted = async () => {
-      try {
-        const res = await apiClient.get("/customers/deleted");
-        setDeletedList(res.data);
-      } catch (e) {
-        console.error(describeError(e));
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchDeleted();
+  const fetchSeq = useRef(0);
+
+  // 겹쳐서 조회하면 마지막 요청의 응답만 반영한다.
+  // 먼저 보낸 요청이 늦게 와서 방금 복구·삭제한 고객을 되살리지 않도록
+  const fetchDeleted = useCallback(async () => {
+    const seq = ++fetchSeq.current;
+    try {
+      const res = await apiClient.get("/customers/deleted");
+      if (seq === fetchSeq.current) setDeletedList(res.data);
+    } catch (e) {
+      console.error(describeError(e));
+    } finally {
+      if (seq === fetchSeq.current) setIsLoading(false);
+    }
   }, []);
+
+  // 고객 정보 화면에서 복구하고 돌아왔을 때도 목록을 새로 불러온다
+  useFocusEffect(
+    useCallback(() => {
+      fetchDeleted();
+    }, [fetchDeleted])
+  );
+
+  const removeFromList = (customerId) => {
+    setDeletedList((prev) => prev.filter((c) => c.id !== customerId));
+    fetchDeleted();
+  };
 
   const handleRestore = (customer) => {
     Alert.alert(
@@ -57,7 +71,7 @@ const DeletedCustomersScreen = () => {
             try {
               await dispatch(restoreCustomer(customer.id));
               await dispatch(getAllCustomer());
-              setDeletedList((prev) => prev.filter((c) => c.id !== customer.id));
+              removeFromList(customer.id);
             } catch (e) {
               Alert.alert("오류", "복구 중 문제가 발생했습니다.");
             }
@@ -79,7 +93,7 @@ const DeletedCustomersScreen = () => {
           onPress: async () => {
             try {
               await dispatch(permanentDeleteCustomer(customer.id));
-              setDeletedList((prev) => prev.filter((c) => c.id !== customer.id));
+              removeFromList(customer.id);
             } catch (e) {
               Alert.alert("오류", "삭제 중 문제가 발생했습니다.");
             }
@@ -124,7 +138,19 @@ const DeletedCustomersScreen = () => {
               <View style={styles.section}>
                 <Text style={styles.monthTitle}>{month}</Text>
                 {customers.map((c) => (
-                  <View key={c.id} style={styles.customerItem}>
+                  // accessible={false}: 행이 안쪽 복구·삭제 버튼을 스크린 리더에서 가리지 않도록
+                  <TouchableOpacity
+                    key={c.id}
+                    style={styles.customerItem}
+                    activeOpacity={0.7}
+                    accessible={false}
+                    onPress={() =>
+                      navigation.navigate("Customer", {
+                        mode: "view",
+                        itemId: c.id,
+                      })
+                    }
+                  >
                     <View style={styles.customerInfo}>
                       <Text style={styles.detail}>
                         {c.detail || c.name || "메모 없음"}
@@ -149,7 +175,7 @@ const DeletedCustomersScreen = () => {
                         <Text style={styles.deleteButtonText}>삭제</Text>
                       </TouchableOpacity>
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 ))}
               </View>
             )}
