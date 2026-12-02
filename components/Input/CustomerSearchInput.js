@@ -28,9 +28,9 @@ import {
   searchCustomers,
 } from "../../utils/customerChoice";
 
-// 등록 모드: 입력값과 선택 상태(choice, CUSTOMER_CHOICE)를 폼이 들고 있고,
-//   바뀔 때마다 onChangeText(customerId, name, choice)로 알린다
-// 수정 모드(view): 기존 손님을 골랐을 때만 onChangeText(customerId, name)를 부른다
+// 입력값과 선택 상태(choice, CUSTOMER_CHOICE)를 폼이 들고 있고,
+// 바뀔 때마다 onChangeText(customerId, name, choice)로 알린다.
+// 수정 모드(view)는 "신규고객" 버튼만 없고 나머지는 등록 모드와 같다
 const CustomerSearchInput = ({
   label,
   value,
@@ -45,16 +45,14 @@ const CustomerSearchInput = ({
   onFocus,
 }) => {
   const inputRef = useRef(null);
-  const isRegister = mode !== "view";
-  const [viewText, setViewText] = useState(value);
-  const searchText = isRegister ? value : viewText;
+  const searchText = value;
   const [isActive, setIsActive] = useState(false);
   const isNew = choice === CUSTOMER_CHOICE.QUICK;
 
   // Redux에서 고객 리스트 가져오기
   const customers = useSelector((state) => state.customer.list || []);
 
-  const query = isRegister ? searchText.trim() : searchText;
+  const query = searchText.trim();
   const results = useMemo(
     () =>
       !isActive || query.length < minLength
@@ -65,18 +63,13 @@ const CustomerSearchInput = ({
   // 입력값이 있으면 검색 결과가 없어도 보여 준다. 아직 고르지 않았으면 목록을 닫아도 남긴다
   // (등록을 막는 에러가 이 항목을 누르라고 안내하므로)
   const showNewItem =
-    isRegister &&
     !isNew &&
     query.length > 0 &&
     (isActive || isUnselected(choice));
 
   const changeText = (text) => {
-    if (isRegister) {
-      // 이름을 고치면 고른 손님이 풀린다
-      onChangeText(-1, text, resolveTypedChoice(customers, text));
-    } else {
-      setViewText(text);
-    }
+    // 이름을 고치면 고른 손님이 풀린다
+    onChangeText(-1, text, resolveTypedChoice(customers, text));
   };
 
   // 아무것도 고르지 않은 사이 손님 목록이 바뀌면 검색 결과가 있는지 다시 판단한다
@@ -87,7 +80,6 @@ const CustomerSearchInput = ({
   }, [customers, searchText, choice]);
 
   const handleSelect = (item) => {
-    setViewText(item.name);
     setIsActive(false);
     onChangeText(item.id, item.name, CUSTOMER_CHOICE.EXISTING);
     inputRef.current?.blur();
@@ -190,22 +182,20 @@ const CustomerSearchInput = ({
           </Text>
         )}
         {!readOnly && (results.length > 0 || showNewItem) && (
-          <View style={isRegister && styles.list}>
+          <View style={styles.list}>
             {results.length > 0 && (
               // 바깥 ScrollView와 별도로 스크롤되는 목록이라, 높이를 고정해 가상화가 동작한다.
               // Context를 비워 "ScrollView 안의 VirtualizedList" 개발 경고만 끈다
               <ScrollView.Context.Provider value={null}>
                 <FlatList
                   // 검색어가 바뀌면 맨 위부터 보이게 한다
-                  key={isRegister ? query : undefined}
+                  key={query}
                   data={results}
                   keyExtractor={keyExtractor}
                   renderItem={({ item, index }) => (
                     // iOS는 목록의 조상(바깥 TouchableWithoutFeedback)이 터치를 잡으면 스크롤을 막는다.
                     // 구분선에서 시작한 드래그도 스크롤되게 행이 터치를 받는다
-                    <View
-                      onStartShouldSetResponder={isRegister ? () => true : undefined}
-                    >
+                    <View onStartShouldSetResponder={() => true}>
                       <TouchableOpacity
                         style={styles.customerItem}
                         onPress={() => handleSelect(item)}
@@ -247,10 +237,8 @@ const CustomerSearchInput = ({
                       )}
                     </View>
                   )}
-                  style={isRegister ? styles.resultList : styles.list}
-                  // 수정 모드는 바깥 ScrollView가 스크롤을 맡는다
-                  scrollEnabled={isRegister}
-                  nestedScrollEnabled={isRegister}
+                  style={styles.resultList}
+                  nestedScrollEnabled
                   keyboardShouldPersistTaps="handled"
                 />
               </ScrollView.Context.Provider>
