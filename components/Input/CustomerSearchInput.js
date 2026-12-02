@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   View,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   Text,
   Keyboard,
@@ -22,7 +23,7 @@ import {
 } from "../../utils/searchUtils";
 import {
   CUSTOMER_CHOICE,
-  isNamedNewCustomer,
+  isUnselected,
   resolveTypedChoice,
   searchCustomers,
 } from "../../utils/customerChoice";
@@ -61,8 +62,13 @@ const CustomerSearchInput = ({
         : searchCustomers(customers, query),
     [query, isActive, customers, minLength]
   );
-  // 입력값이 있으면 검색 결과가 없어도 항상 보여 준다
-  const showNewItem = isRegister && !isNew && query.length > 0;
+  // 입력값이 있으면 검색 결과가 없어도 보여 준다. 아직 고르지 않았으면 목록을 닫아도 남긴다
+  // (등록을 막는 에러가 이 항목을 누르라고 안내하므로)
+  const showNewItem =
+    isRegister &&
+    !isNew &&
+    query.length > 0 &&
+    (isActive || isUnselected(choice));
 
   const changeText = (text) => {
     if (isRegister) {
@@ -75,12 +81,7 @@ const CustomerSearchInput = ({
 
   // 아무것도 고르지 않은 사이 손님 목록이 바뀌면 검색 결과가 있는지 다시 판단한다
   useEffect(() => {
-    if (
-      choice !== CUSTOMER_CHOICE.HAS_RESULTS &&
-      choice !== CUSTOMER_CHOICE.NO_RESULTS
-    ) {
-      return;
-    }
+    if (!isUnselected(choice)) return;
     const next = resolveTypedChoice(customers, searchText);
     if (next !== choice) onChangeText(-1, searchText, next);
   }, [customers, searchText, choice]);
@@ -183,78 +184,90 @@ const CustomerSearchInput = ({
             }
           />
         </View>
-        {isNamedNewCustomer(choice) && query.length > 0 && (
+        {choice === CUSTOMER_CHOICE.NEW && (
           <Text style={styles.newCustomerNotice}>
             {`'${query}'님은 새 고객으로 등록돼요`}
           </Text>
         )}
-        {!readOnly && isActive && (results.length > 0 || showNewItem) && (
-          <View>
-            <FlatList
-              data={results}
-              keyExtractor={keyExtractor}
-              renderItem={({ item, index }) => (
-                <>
-                  <TouchableOpacity
-                    style={styles.customerItem}
-                    onPress={() => handleSelect(item)}
-                  >
-                    <View style={{ gap: 4 }}>
-                      <Text style={styles.customerName}>
-                        {highlightMatchedText(
-                          `${item.name} 고객님`,
-                          query
-                        )}
-                      </Text>
-                      <Text style={styles.numOfVisits}>
-                        {item.num_of_visits
-                          ? `${item.num_of_visits}회 방문`
-                          : "미방문"}
-                      </Text>
-                    </View>
-                    <View style={styles.infoBox}>
-                      <Text
-                        style={styles.detail}
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
-                      >
-                        {highlightMatchedText(
-                          getSnippetWithKeyword(item.detail || "", query),
-                          query
-                        )}
-                      </Text>
-                      <Text style={styles.detail}>
-                        {highlightMatchedText(
-                          item.phone_number || "",
-                          query
-                        )}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                  {index < results.length - 1 && (
-                    <View style={styles.divideLine} />
-                  )}
-                </>
-              )}
-              ListFooterComponent={
-                showNewItem ? (
-                  <>
-                    {results.length > 0 && <View style={styles.divideLine} />}
-                    <TouchableOpacity
-                      style={styles.newCustomerItem}
-                      onPress={handleSelectNew}
+        {!readOnly && (results.length > 0 || showNewItem) && (
+          <View style={isRegister && styles.list}>
+            {results.length > 0 && (
+              // 바깥 ScrollView와 별도로 스크롤되는 목록이라, 높이를 고정해 가상화가 동작한다.
+              // Context를 비워 "ScrollView 안의 VirtualizedList" 개발 경고만 끈다
+              <ScrollView.Context.Provider value={null}>
+                <FlatList
+                  // 검색어가 바뀌면 맨 위부터 보이게 한다
+                  key={isRegister ? query : undefined}
+                  data={results}
+                  keyExtractor={keyExtractor}
+                  renderItem={({ item, index }) => (
+                    // iOS는 목록의 조상(바깥 TouchableWithoutFeedback)이 터치를 잡으면 스크롤을 막는다.
+                    // 구분선에서 시작한 드래그도 스크롤되게 행이 터치를 받는다
+                    <View
+                      onStartShouldSetResponder={isRegister ? () => true : undefined}
                     >
-                      <Text style={styles.newCustomerText}>
-                        {`+ '${query}' 새 고객으로 등록`}
-                      </Text>
-                    </TouchableOpacity>
-                  </>
-                ) : null
-              }
-              style={styles.list}
-              scrollEnabled={false} // ScrollView가 스크롤 담당
-              keyboardShouldPersistTaps="handled"
-            />
+                      <TouchableOpacity
+                        style={styles.customerItem}
+                        onPress={() => handleSelect(item)}
+                      >
+                        <View style={{ gap: 4 }}>
+                          <Text style={styles.customerName}>
+                            {highlightMatchedText(
+                              `${item.name} 고객님`,
+                              query
+                            )}
+                          </Text>
+                          <Text style={styles.numOfVisits}>
+                            {item.num_of_visits
+                              ? `${item.num_of_visits}회 방문`
+                              : "미방문"}
+                          </Text>
+                        </View>
+                        <View style={styles.infoBox}>
+                          <Text
+                            style={styles.detail}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {highlightMatchedText(
+                              getSnippetWithKeyword(item.detail || "", query),
+                              query
+                            )}
+                          </Text>
+                          <Text style={styles.detail}>
+                            {highlightMatchedText(
+                              item.phone_number || "",
+                              query
+                            )}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                      {index < results.length - 1 && (
+                        <View style={styles.divideLine} />
+                      )}
+                    </View>
+                  )}
+                  style={isRegister ? styles.resultList : styles.list}
+                  // 수정 모드는 바깥 ScrollView가 스크롤을 맡는다
+                  scrollEnabled={isRegister}
+                  nestedScrollEnabled={isRegister}
+                  keyboardShouldPersistTaps="handled"
+                />
+              </ScrollView.Context.Provider>
+            )}
+            {showNewItem && (
+              <>
+                {results.length > 0 && <View style={styles.divideLine} />}
+                <TouchableOpacity
+                  style={styles.newCustomerItem}
+                  onPress={handleSelectNew}
+                >
+                  <Text style={styles.newCustomerText}>
+                    {`+ '${query}' 새 고객으로 등록`}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         )}
       </View>
@@ -315,6 +328,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+  },
+  // 손님 4~5명이 보이는 높이. 마지막 줄이 잘려 보여 스크롤할 수 있음을 알 수 있다
+  resultList: {
+    maxHeight: normalizeFont(230),
   },
   newCustomerItem: {
     width: "100%",
