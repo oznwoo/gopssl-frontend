@@ -32,12 +32,18 @@ import { commonStyles } from "../styles/commonStyles";
 import { getAllCustomer, registerCustomer } from "../actions/customerActions";
 import { normalizeFont } from "../utils/responsive";
 import { describeError } from "../utils/describeError";
+import { CUSTOMER_CHOICE, isNamedNewCustomer } from "../utils/customerChoice";
 
 const SaleForm = ({ saleDate, data, mode }) => {
     const dispatch = useDispatch();
     const navigation = useNavigation();
     const { id } = useSelector((state) => state.auth.user);
     const scrollViewRef = useRef(null);
+
+    // 손님은 만들었는데 매출 등록이 실패했을 때 다시 쓸 손님 { name, id }.
+    // name은 서버에 보낸 이름("신규고객" 버튼이면 undefined). 이름이 바뀌면 쓰지 않는다.
+    // 매출 등록에 성공하면 비우고, 화면을 나가면 함께 사라진다
+    const createdCustomer = useRef(null);
 
     // 각 입력 필드의 Y 위치를 저장할 객체
     const inputPositions = useRef({});
@@ -102,6 +108,7 @@ const SaleForm = ({ saleDate, data, mode }) => {
               }
             : {
                   customerId: -1,
+                  customerChoice: CUSTOMER_CHOICE.NO_RESULTS,
                   name: "",
                   saleDate: saleDate || new Date(),
                   paymentType: "",
@@ -113,11 +120,47 @@ const SaleForm = ({ saleDate, data, mode }) => {
 
     // 등록 핸들러
     const handleRegister = (values, formikHelpers) => {
-        const { setSubmitting, setErrors, resetForm } = formikHelpers;
+        const { setSubmitting, setValues, resetForm } = formikHelpers;
+        const isExisting = values.customerChoice === CUSTOMER_CHOICE.EXISTING;
+        const newName = isNamedNewCustomer(values.customerChoice)
+            ? values.name.trim()
+            : undefined;
+
+        // 목록 갱신이 실패해도 매출 등록 결과에는 영향을 주지 않는다
+        const refreshCustomers = async () => {
+            try {
+                await dispatch(getAllCustomer());
+            } catch (e) {
+                console.log("손님 목록 갱신 실패:", describeError(e));
+            }
+        };
+
+        // 새 손님을 만들고 id를 돌려준다. 앞서 만든 같은 이름의 손님이 있으면 다시 쓴다
+        const ensureNewCustomer = async () => {
+            const created = createdCustomer.current;
+            if (created && created.name === newName) return created.id;
+            const res = await dispatch(
+                registerCustomer({ user_id: id, name: newName }),
+            );
+            createdCustomer.current = { name: newName, id: res.id };
+            // 목록을 갱신하면 방금 만든 손님이 검색되므로, 다시 등록할 때
+            // "검색된 고객을 선택하거나..."로 막히지 않게 새 고객으로 확정해 둔다
+            setValues(
+                (prev) =>
+                    prev.name === values.name &&
+                    isNamedNewCustomer(prev.customerChoice)
+                        ? { ...prev, customerChoice: CUSTOMER_CHOICE.NEW }
+                        : prev,
+                false,
+            );
+            return res.id;
+        };
 
         Alert.alert(
             "등록 확인",
-            "매출을 등록하시겠습니까?",
+            newName
+                ? `새 고객 '${newName}'님을 등록하고 매출을 등록하시겠습니까?`
+                : "매출을 등록하시겠습니까?",
             [
                 { text: "취소", style: "cancel", onPress: () => {} },
                 {
@@ -125,16 +168,12 @@ const SaleForm = ({ saleDate, data, mode }) => {
                     style: "default",
                     onPress: async () => {
                         setSubmitting(true);
+                        let isCustomerReady = false;
                         try {
-                            let customer_id = values.customerId;
-
-                            if (values.customerId < 0) {
-                                const res = await dispatch(
-                                    registerCustomer({ user_id: id }),
-                                );
-                                customer_id = res.id;
-                                dispatch(getAllCustomer());
-                            }
+                            const customer_id = isExisting
+                                ? values.customerId
+                                : await ensureNewCustomer();
+                            isCustomerReady = true;
 
                             const sale_date = new Date(values.saleDate)
                                 .toISOString()
@@ -159,13 +198,17 @@ const SaleForm = ({ saleDate, data, mode }) => {
                             };
 
                             await dispatch(postSaleThunk(saleData));
+                            createdCustomer.current = null;
+                            await refreshCustomers();
                             Alert.alert("알림", "매출 등록이 완료되었습니다.");
                             resetForm();
                         } catch (error) {
                             console.log(describeError(error));
-                            setErrors({
-                                submit: "등록 중 오류가 발생했습니다.",
-                            });
+                            // 손님은 만들어졌으므로 목록에 보이게 한다
+                            if (!isExisting && isCustomerReady) {
+                                await refreshCustomers();
+                            }
+                            Alert.alert("알림", "등록 중 오류가 발생했습니다.");
                         } finally {
                             setSubmitting(false);
                         }
@@ -289,6 +332,7 @@ const SaleForm = ({ saleDate, data, mode }) => {
                     handleBlur,
                     handleSubmit,
                     setFieldValue,
+                    setValues,
                     setFieldError,
                     values,
                     errors,
@@ -323,10 +367,21 @@ const SaleForm = ({ saleDate, data, mode }) => {
                                             label="고객명"
                                             useBlur={false}
                                             value={values.name}
+                                            choice={values.customerChoice}
                                             onChangeText={(
                                                 customerId,
                                                 name,
+                                                customerChoice,
                                             ) => {
+                                                if (mode !== "view") {
+                                                    setValues((prev) => ({
+                                                        ...prev,
+                                                        customerId,
+                                                        name,
+                                                        customerChoice,
+                                                    }));
+                                                    return;
+                                                }
                                                 setFieldValue(
                                                     "customerId",
                                                     customerId,
