@@ -314,7 +314,7 @@ const SaleForm = ({ saleDate, data, mode }) => {
                             await refreshCustomers();
                             Alert.alert(
                                 "알림",
-                                "고객 정보 수정이 완료되었습니다.",
+                                "매출 정보 수정이 완료되었습니다.",
                             );
                         } catch (error) {
                             console.log(describeError(error));
@@ -356,9 +356,7 @@ const SaleForm = ({ saleDate, data, mode }) => {
                             navigation.goBack();
                         } catch (error) {
                             console.log(describeError(error));
-                            setErrors({
-                                submit: "삭제 중 오류가 발생했습니다.",
-                            });
+                            Alert.alert("알림", "삭제 중 오류가 발생했습니다.");
                         }
                     },
                 },
