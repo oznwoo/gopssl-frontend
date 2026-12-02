@@ -1,8 +1,9 @@
 // components/AutocompleteInput.js
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   View,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   Text,
   Keyboard,
@@ -20,10 +21,20 @@ import {
   getSnippetWithKeyword,
   highlightMatchedText,
 } from "../../utils/searchUtils";
+import {
+  CUSTOMER_CHOICE,
+  isUnselected,
+  resolveTypedChoice,
+  searchCustomers,
+} from "../../utils/customerChoice";
 
+// 입력값과 선택 상태(choice, CUSTOMER_CHOICE)를 폼이 들고 있고,
+// 바뀔 때마다 onChangeText(customerId, name, choice)로 알린다.
+// 수정 모드(view)는 "신규고객" 버튼만 없고 나머지는 등록 모드와 같다
 const CustomerSearchInput = ({
   label,
   value,
+  choice,
   placeholder,
   keyExtractor,
   onChangeText,
@@ -34,45 +45,60 @@ const CustomerSearchInput = ({
   onFocus,
 }) => {
   const inputRef = useRef(null);
-  const [searchText, setSearchText] = useState(value);
-  const [results, setResults] = useState([]);
+  const searchText = value;
   const [isActive, setIsActive] = useState(false);
-  const [isNew, setIsNew] = useState(false);
+  const isNew = choice === CUSTOMER_CHOICE.QUICK;
 
   // Redux에서 고객 리스트 가져오기
   const customers = useSelector((state) => state.customer.list || []);
 
-  // 검색어 변경 시 필터링
-  useEffect(() => {
-    if (!isActive || searchText.length < minLength) {
-      setResults([]);
-      return;
-    }
+  const query = searchText.trim();
+  const results = useMemo(
+    () =>
+      !isActive || query.length < minLength
+        ? []
+        : searchCustomers(customers, query),
+    [query, isActive, customers, minLength]
+  );
+  // 입력값이 있으면 검색 결과가 없어도 보여 준다. 아직 고르지 않았으면 목록을 닫아도 남긴다
+  // (등록을 막는 에러가 이 항목을 누르라고 안내하므로)
+  const showNewItem =
+    !isNew &&
+    query.length > 0 &&
+    (isActive || isUnselected(choice));
 
-    const lower = searchText.toLowerCase();
-    const filtered = customers.filter(
-      (c) =>
-        c.name.toLowerCase().includes(lower) ||
-        c.phone_number?.includes(lower) ||
-        c.detail?.toLowerCase().includes(lower)
-    );
-    setResults(filtered);
-  }, [searchText, isActive, customers, minLength]);
+  const changeText = (text) => {
+    // 이름을 고치면 고른 손님이 풀린다
+    onChangeText(-1, text, resolveTypedChoice(customers, text));
+  };
+
+  // 아무것도 고르지 않은 사이 손님 목록이 바뀌면 검색 결과가 있는지 다시 판단한다
+  useEffect(() => {
+    if (!isUnselected(choice)) return;
+    const next = resolveTypedChoice(customers, searchText);
+    if (next !== choice) onChangeText(-1, searchText, next);
+  }, [customers, searchText, choice]);
 
   const handleSelect = (item) => {
-    setSearchText(item.name);
-    setResults([]);
     setIsActive(false);
-    onChangeText(item.id, item.name);
+    onChangeText(item.id, item.name, CUSTOMER_CHOICE.EXISTING);
     inputRef.current?.blur();
   };
 
-  const handleNewCustomer = () => {
-    setIsNew(!isNew);
+  const handleSelectNew = () => {
     setIsActive(false);
-    const newCustomerName = !isNew ? "신규고객님" : "";
-    setSearchText(newCustomerName);
-    onChangeText(-1, newCustomerName);
+    onChangeText(-1, query, CUSTOMER_CHOICE.NEW);
+    inputRef.current?.blur();
+  };
+
+  // "신규고객" 버튼: 이름 없이 빠르게 등록. 다시 누르면 취소
+  const handleNewCustomer = () => {
+    setIsActive(false);
+    if (isNew) {
+      changeText("");
+    } else {
+      onChangeText(-1, "신규고객님", CUSTOMER_CHOICE.QUICK);
+    }
     inputRef.current?.blur();
   };
 
@@ -103,7 +129,7 @@ const CustomerSearchInput = ({
               value: searchText,
               onChangeText: (text) => {
                 if (readOnly) return;
-                setSearchText(text);
+                changeText(text);
               },
               onFocus: () => {
                 if (readOnly) {
@@ -117,7 +143,7 @@ const CustomerSearchInput = ({
             }}
             rightIcon={
               !readOnly && searchText.length > 0 && (
-                <TouchableOpacity onPress={() => setSearchText("")}>
+                <TouchableOpacity onPress={() => changeText("")}>
                   <Ionicons name="close" size={20} color={colors.purple} />
                 </TouchableOpacity>
               )
@@ -150,58 +176,86 @@ const CustomerSearchInput = ({
             }
           />
         </View>
-        {!readOnly && isActive && results.length > 0 && (
-          <View>
-            <FlatList
-              data={results}
-              keyExtractor={keyExtractor}
-              renderItem={({ item, index }) => (
-                <>
-                  <TouchableOpacity
-                    style={styles.customerItem}
-                    onPress={() => handleSelect(item)}
-                  >
-                    <View style={{ gap: 4 }}>
-                      <Text style={styles.customerName}>
-                        {highlightMatchedText(
-                          `${item.name} 고객님`,
-                          searchText
-                        )}
-                      </Text>
-                      <Text style={styles.numOfVisits}>
-                        {item.num_of_visits
-                          ? `${item.num_of_visits}회 방문`
-                          : "미방문"}
-                      </Text>
-                    </View>
-                    <View style={styles.infoBox}>
-                      <Text
-                        style={styles.detail}
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
+        {choice === CUSTOMER_CHOICE.NEW && (
+          <Text style={styles.newCustomerNotice}>
+            {`'${query}'님은 새 고객으로 등록돼요`}
+          </Text>
+        )}
+        {!readOnly && (results.length > 0 || showNewItem) && (
+          <View style={styles.list}>
+            {results.length > 0 && (
+              // 바깥 ScrollView와 별도로 스크롤되는 목록이라, 높이를 고정해 가상화가 동작한다.
+              // Context를 비워 "ScrollView 안의 VirtualizedList" 개발 경고만 끈다
+              <ScrollView.Context.Provider value={null}>
+                <FlatList
+                  // 검색어가 바뀌면 맨 위부터 보이게 한다
+                  key={query}
+                  data={results}
+                  keyExtractor={keyExtractor}
+                  renderItem={({ item, index }) => (
+                    // iOS는 목록의 조상(바깥 TouchableWithoutFeedback)이 터치를 잡으면 스크롤을 막는다.
+                    // 구분선에서 시작한 드래그도 스크롤되게 행이 터치를 받는다
+                    <View onStartShouldSetResponder={() => true}>
+                      <TouchableOpacity
+                        style={styles.customerItem}
+                        onPress={() => handleSelect(item)}
                       >
-                        {highlightMatchedText(
-                          getSnippetWithKeyword(item.detail || "", searchText),
-                          searchText
-                        )}
-                      </Text>
-                      <Text style={styles.detail}>
-                        {highlightMatchedText(
-                          item.phone_number || "",
-                          searchText
-                        )}
-                      </Text>
+                        <View style={{ gap: 4 }}>
+                          <Text style={styles.customerName}>
+                            {highlightMatchedText(
+                              `${item.name} 고객님`,
+                              query
+                            )}
+                          </Text>
+                          <Text style={styles.numOfVisits}>
+                            {item.num_of_visits
+                              ? `${item.num_of_visits}회 방문`
+                              : "미방문"}
+                          </Text>
+                        </View>
+                        <View style={styles.infoBox}>
+                          <Text
+                            style={styles.detail}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {highlightMatchedText(
+                              getSnippetWithKeyword(item.detail || "", query),
+                              query
+                            )}
+                          </Text>
+                          <Text style={styles.detail}>
+                            {highlightMatchedText(
+                              item.phone_number || "",
+                              query
+                            )}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                      {index < results.length - 1 && (
+                        <View style={styles.divideLine} />
+                      )}
                     </View>
-                  </TouchableOpacity>
-                  {index < results.length - 1 && (
-                    <View style={styles.divideLine} />
                   )}
-                </>
-              )}
-              style={styles.list}
-              scrollEnabled={false} // ScrollView가 스크롤 담당
-              keyboardShouldPersistTaps="handled"
-            />
+                  style={styles.resultList}
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                />
+              </ScrollView.Context.Provider>
+            )}
+            {showNewItem && (
+              <>
+                {results.length > 0 && <View style={styles.divideLine} />}
+                <TouchableOpacity
+                  style={styles.newCustomerItem}
+                  onPress={handleSelectNew}
+                >
+                  <Text style={styles.newCustomerText}>
+                    {`+ '${query}' 새 고객으로 등록`}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         )}
       </View>
@@ -262,6 +316,28 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+  },
+  // 손님 4~5명이 보이는 높이. 마지막 줄이 잘려 보여 스크롤할 수 있음을 알 수 있다
+  resultList: {
+    maxHeight: normalizeFont(230),
+  },
+  newCustomerItem: {
+    width: "100%",
+    paddingVertical: 8,
+  },
+  newCustomerText: {
+    color: colors.purple,
+    fontFamily: "nanumSquareEB",
+    fontSize: normalizeFont(14),
+    letterSpacing: -0.5,
+  },
+  newCustomerNotice: {
+    marginTop: 4,
+    textAlign: "right",
+    color: colors.purple,
+    fontFamily: "nanumSquareR",
+    fontSize: normalizeFont(12),
+    letterSpacing: -0.5,
   },
   customerName: {
     color: colors.purple,
