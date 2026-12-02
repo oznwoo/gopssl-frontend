@@ -15,6 +15,9 @@ import { fetchTreatmentsThunk } from "../actions/treatmentActions";
 import { fetchDailyReport } from "../actions/reportActions";
 import colors from "../styles/color";
 import DailyReportModal from "../components/DailyReportModal";
+import AppUpdateModal from "../components/AppUpdateModal";
+import { useAppUpdate } from "../components/useAppUpdate";
+import { UPDATE_KIND } from "../utils/appUpdate";
 import { HomeTourProvider } from "../components/HomeTour";
 import { FeedbackProvider } from "../components/FeedbackProvider";
 
@@ -28,6 +31,10 @@ const AppNavigator = () => {
   const isTourBusy = useSelector(
     (state) => state.tour.requested || state.tour.active
   );
+
+  const userId = useSelector((state) => state.auth.user?.id);
+  const appUpdate = useAppUpdate(isAuth && !isBootstrapping ? userId : null);
+  const isForceUpdate = appUpdate.kind === UPDATE_KIND.FORCE;
 
   useEffect(() => {
     const bootstrap = async () => {
@@ -94,8 +101,8 @@ const AppNavigator = () => {
     <>
       <NavigationContainer>
         {isAuth ? (
-          <HomeTourProvider>
-            <FeedbackProvider>
+          <HomeTourProvider blocked={isForceUpdate}>
+            <FeedbackProvider appUpdate={appUpdate}>
               <MainNavigator />
             </FeedbackProvider>
           </HomeTourProvider>
@@ -107,9 +114,11 @@ const AppNavigator = () => {
       </NavigationContainer>
 
       <DailyReportModal
-        reportData={isTourBusy ? null : reportData}
+        reportData={isTourBusy || isForceUpdate ? null : reportData}
         onClose={() => setReportData(null)}
       />
+
+      <AppUpdateModal visible={isForceUpdate} onUpdate={appUpdate.update} />
     </>
   );
 };

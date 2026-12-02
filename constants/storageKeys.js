@@ -12,6 +12,10 @@ export const lastReportDateKey = (userId) => `@lastReportDate_${userId}`;
 // 피드백 배너를 숨긴 KST 날짜 (계정별). 로그아웃·계정 전환 시 지운다
 export const feedbackHiddenDateKey = (userId) => `@feedbackHiddenDate_${userId}`;
 
+// 업데이트 배너 X를 누른 KST 날짜 (계정별). 로그아웃·계정 전환 시 지운다
+export const appUpdateHiddenDateKey = (userId) =>
+  `@appUpdateHiddenDate_${userId}`;
+
 // 의견 보내기 개인정보 수집·이용 동의 체크 상태 (계정별). 로그아웃·계정 전환 시 지운다
 export const feedbackConsentKey = (userId) => `@feedbackConsent_${userId}`;
 
