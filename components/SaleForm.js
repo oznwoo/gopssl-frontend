@@ -106,13 +106,15 @@ const SaleForm = ({ saleDate, data, mode }) => {
     });
 
     const isDeletedCustomer = mode === "view" && data?.is_customer_deleted;
+    // 영구 삭제하면 서버가 매출의 customer_id를 비운다. 이때만 원래 이름을 알 수 없다
+    const isCustomerGone = mode === "view" && data?.customer_id == null;
 
     const initialValues =
         mode === "view" && data
             ? {
                   customerId: data.customer_id ?? null,
                   customerChoice: CUSTOMER_CHOICE.EXISTING, // 원래 손님
-                  name: isDeletedCustomer
+                  name: isCustomerGone
                       ? "삭제된 고객님"
                       : data.customer_name || "",
                   saleDate: new Date(data.sale_date) || new Date(),
@@ -443,7 +445,9 @@ const SaleForm = ({ saleDate, data, mode }) => {
                                                 if (isDeletedCustomer) {
                                                     setFieldError(
                                                         "name",
-                                                        "6개월 이상 방문 이력이 없어 삭제된 고객님으로 수정이 불가합니다.",
+                                                        isCustomerGone
+                                                            ? "영구 삭제된 고객님은 변경할 수 없습니다."
+                                                            : "삭제된 고객님은 변경할 수 없습니다. 설정 > 삭제된 고객에서 복구할 수 있습니다.",
                                                     );
                                                     return;
                                                 }
