@@ -108,6 +108,11 @@ const SaleForm = ({ saleDate, data, mode }) => {
     const isDeletedCustomer = mode === "view" && data?.is_customer_deleted;
     // 영구 삭제하면 서버가 매출의 customer_id를 비운다. 이때만 원래 이름을 알 수 없다
     const isCustomerGone = mode === "view" && data?.customer_id == null;
+    // 잠긴 고객명을 눌렀을 때의 안내. Formik 에러에 넣으면 isValid가 false가 되어 수정 버튼이 흐려진다
+    const [showLockedNotice, setShowLockedNotice] = useState(false);
+    const lockedNotice = isCustomerGone
+        ? "영구 삭제된 고객님은 변경할 수 없습니다."
+        : "삭제된 고객님은 변경할 수 없습니다. 설정 > 삭제된 고객에서 복구할 수 있습니다.";
 
     const initialValues =
         mode === "view" && data
@@ -385,7 +390,6 @@ const SaleForm = ({ saleDate, data, mode }) => {
                     handleBlur,
                     handleSubmit,
                     setFieldValue,
-                    setFieldError,
                     validateForm,
                     values,
                     errors,
@@ -443,19 +447,16 @@ const SaleForm = ({ saleDate, data, mode }) => {
                                             onBlur={handleBlur("name")}
                                             onFocus={() => {
                                                 if (isDeletedCustomer) {
-                                                    setFieldError(
-                                                        "name",
-                                                        isCustomerGone
-                                                            ? "영구 삭제된 고객님은 변경할 수 없습니다."
-                                                            : "삭제된 고객님은 변경할 수 없습니다. 설정 > 삭제된 고객에서 복구할 수 있습니다.",
-                                                    );
+                                                    setShowLockedNotice(true);
                                                     return;
                                                 }
                                                 scrollToInput("name");
                                             }}
                                             errorText={
                                                 isDeletedCustomer
-                                                    ? errors.name
+                                                    ? showLockedNotice
+                                                        ? lockedNotice
+                                                        : errors.name
                                                     : touched.name &&
                                                       errors.name
                                             }
