@@ -38,11 +38,7 @@ const SaleItem = ({ saleData, transitionSale, transitionCustomer }) => {
           </Text>
           <Text style={[styles.customerName, { color: textColor }]}>
             <Text
-              style={[
-                styles.customerName,
-                { fontFamily: "nanumSquareEB" },
-                saleData.is_customer_deleted && { color: colors.lightPurple },
-              ]}
+              style={[styles.customerName, { fontFamily: "nanumSquareEB" }]}
             >
               {saleData.customer_name}
             </Text>

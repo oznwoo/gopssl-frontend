@@ -21,6 +21,7 @@ import {
 } from "../actions/customerActions";
 import { useNavigation } from "@react-navigation/native";
 import { normalizeFont } from "../utils/responsive";
+import { describeError } from "../utils/describeError";
 import CustomerSaleItem from "./CustomerSaleItem";
 import { Text } from "react-native";
 
@@ -168,6 +169,12 @@ const CustomerForm = ({ data, mode, isDeleted = false }) => {
           onPress: async () => {
             try {
               await dispatch(deleteCustomerById(customerId));
+              // 삭제는 끝났으므로 목록 갱신이 실패해도 삭제 실패로 알리지 않는다
+              try {
+                await dispatch(getAllCustomer());
+              } catch (e) {
+                console.log("손님 목록 갱신 실패:", describeError(e));
+              }
               Alert.alert("알림", "고객이 삭제되었습니다.");
               navigation.goBack();
             } catch (error) {
